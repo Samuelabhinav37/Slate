@@ -13,7 +13,7 @@ Goal: the fastest way to a cover in your own style, in every size, on your blog,
 | 4 | Contrast | Grey labels pass 4.5 to 1 | Built |
 | 5 | Tests for editing | Geometry (hit test, snapping, align) in its own module with tests | Built |
 | 6 | Looks checked on real titles | Every Look drawn with 10 real titles; fix or drop what breaks | Built |
-| 7 | Fewer panels | For you, Edit, Save, with the rest in the toolbar for what is selected | Mockup first, build after you agree |
+| 7 | Fewer panels | For you, Edit, Save, with the rest in the toolbar for what is selected | Mockup ready: docs/mockups/panels.html, build after you agree |
 
 ## Not in this round
 
