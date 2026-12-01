@@ -109,13 +109,55 @@ export const STYLE_GROUPS = {
   Patterns: ['burst', 'warp', 'pattern', 'grid', 'dots', 'isometric'],
   Networks: ['constellation', 'circuit', 'terrain'],
   Gradients: ['bars', 'mesh', 'plain'],
+  // candidates from the December research; keep or drop after trying them
+  New: ['truchet', 'voronoi', 'woodcut', 'halftone', 'dithergrad'],
 };
-export const STYLE_NAMES = { contours: 'Contours', fan: 'Fan', ribbon: 'Ribbon', waves: 'Waves', stripes: 'Stripes', spiral: 'Spiral', ring: 'Ring', orbit: 'Orbit', band: 'Band', blob: 'Blob', fluid: 'Fluid', concentric: 'Concentric', burst: 'Burst', warp: 'Warp', pattern: 'Pattern', grid: 'Grid', dots: 'Dots', isometric: 'Isometric', constellation: 'Constellation', circuit: 'Circuit', terrain: 'Terrain', mesh: 'Mesh', plain: 'Plain', bars: 'Bars' };
+export const STYLE_NAMES = { contours: 'Contours', fan: 'Fan', ribbon: 'Ribbon', waves: 'Waves', stripes: 'Stripes', spiral: 'Spiral', ring: 'Ring', orbit: 'Orbit', band: 'Band', blob: 'Blob', fluid: 'Fluid', concentric: 'Concentric', burst: 'Burst', warp: 'Warp', pattern: 'Pattern', grid: 'Grid', dots: 'Dots', isometric: 'Isometric', constellation: 'Constellation', circuit: 'Circuit', terrain: 'Terrain', mesh: 'Mesh', plain: 'Plain', bars: 'Bars', truchet: 'Truchet', voronoi: 'Cells', woodcut: 'Woodcut', halftone: 'Halftone field', dithergrad: 'Dither gradient' };
 
 const lw = (A, a, b) => lerp(a, b, A.weight);
 const cnt = (A, a, b) => Math.round(lerp(a, b, A.density));
 
 export const STYLES = {
+  // quarter-circle tiles that read as one network; brighter near the focus
+  truchet(c, r, A, t) {
+    const s = lerp(90, 28, A.density), f = focus(A), reach = Math.hypot(W, H) * .6; c.lineCap = 'round';
+    for (let y = 0; y < H + s; y += s) for (let x = 0; x < W + s; x += s) {
+      const d = Math.hypot(x - f.x, y - f.y) / reach; c.strokeStyle = rgba(d < .2 ? t.acc : t.line, clamp(1 - d) * .9); c.lineWidth = lerp(1, 5, A.weight);
+      c.beginPath(); if (r() < .5) { c.arc(x, y, s / 2, 0, Math.PI / 2); c.moveTo(x + s / 2, y + s); c.arc(x + s, y + s, s / 2, Math.PI, Math.PI * 1.5); }
+      else { c.arc(x + s, y, s / 2, Math.PI / 2, Math.PI); c.moveTo(x + s / 2, y); c.arc(x, y + s, s / 2, -Math.PI / 2, 0); } c.stroke();
+    }
+  },
+  // Voronoi cells: each pixel block takes its nearest seed, edges drawn where the nearest seed changes
+  voronoi(c, r, A, t) {
+    const n = cnt(A, 14, 70), f = focus(A), pts = [...Array(n)].map(() => { const a = r() * 6.28, d = r() ** .7 * Math.max(W, H) * .7; return [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * .7]; });
+    const g = 6, near = (x, y) => { let b = 0, bd = Infinity; pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
+    c.fillStyle = rgba(t.line, .8);
+    for (let y = 0; y < H; y += g) for (let x = 0; x < W; x += g) { const k = near(x, y); if (near(x + g, y) !== k || near(x, y + g) !== k) { const d = Math.hypot(x - f.x, y - f.y) / W; c.globalAlpha = clamp(1.1 - d * 1.4); c.fillRect(x, y, lerp(1, 3, A.weight), lerp(1, 3, A.weight)); } }
+    c.globalAlpha = 1; c.fillStyle = t.acc; for (const [x, y] of pts.slice(0, 6)) { c.beginPath(); c.arc(x, y, 2.5, 0, 7); c.fill(); }
+  },
+  // woodcut: parallel lines that swell and thin over a hidden shape, like an engraving
+  woodcut(c, r, A, t) {
+    const gap = lerp(16, 6, A.density), f = focus(A), R0 = Math.min(W, H) * lerp(.25, .42, r());
+    for (let y = -gap; y < H + gap; y += gap) {
+      c.beginPath();
+      for (let x = 0; x <= W; x += 4) { const d = Math.hypot(x - f.x, (y - f.y) * 1.2) / R0, bulge = d < 1 ? Math.cos(d * Math.PI / 2) : 0, yy = y + Math.sin(x * .01 + y * .05) * 2 - bulge * gap * 4.5; x ? c.lineTo(x, yy) : c.moveTo(x, yy); }
+      c.strokeStyle = rgba(t.line, .8); c.lineWidth = lerp(.6, 2.2, A.weight); c.stroke();
+    }
+  },
+  // halftone dots that grow along a curve
+  halftone(c, r, A, t) {
+    const gap = lerp(26, 10, A.density), ph = r() * 6, amp = H * lerp(.15, .3, r()), mid = H * .5;
+    for (let y = gap / 2; y < H; y += gap) for (let x = gap / 2; x < W; x += gap) {
+      const cy = mid + Math.sin(x / W * Math.PI * 2 + ph) * amp, d = Math.abs(y - cy) / (H * .45), s = (1 - d) * gap * lerp(.3, .6, A.weight);
+      if (s > .3) { c.beginPath(); c.arc(x, y, s, 0, 7); c.fillStyle = rgba(d < .12 ? t.acc : t.line, .9); c.fill(); }
+    }
+  },
+  // a gradient built from ordered dither dots instead of smooth colour
+  dithergrad(c, r, A, t) {
+    const px = Math.round(lerp(8, 3, A.density)), f = focus(A), B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], reach = Math.hypot(W, H) * lerp(.4, .7, A.weight);
+    c.fillStyle = t.line;
+    for (let y = 0, j = 0; y < H; y += px, j++) for (let x = 0, i = 0; x < W; x += px, i++) { const v = 1 - Math.hypot(x - f.x, y - f.y) / reach; if (v > (B[(j % 4) * 4 + (i % 4)] + .5) / 16) c.fillRect(x, y, px - 1, px - 1); }
+  },
   contours(c, r, A, t) {
     const n = cnt(A, 10, 46), ph = [r() * 6, r() * 6, r() * 6], amp = lerp(18, 60, r());
     for (let i = 0; i < n; i++) {

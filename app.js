@@ -248,6 +248,9 @@ function shuffle(kind) {
 
 /* ---------- My looks ---------- */
 const lookKey = () => JSON.stringify({ ...R, photos: [] });
+// style usage, kept only in this browser: most used styles list first
+const uses = load('slate:uses', {});
+function bump() { uses[R.art.style] = (uses[R.art.style] || 0) + 1; store('slate:uses', uses); }
 function toggleFav() {
   const k = lookKey(), i = looks.findIndex(l => l.key === k);
   if (i >= 0) { looks.splice(i, 1); toast('Removed from My looks'); }
@@ -418,9 +421,9 @@ const PANELS = {
     head(box, 'Styles', 'Hover to preview, click to use');
     segc(box, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']], refs.drawer, () => placeSymbol(R));
     for (const [g, list] of Object.entries(STYLE_GROUPS)) {
-      box.append(el(`<div class="grp">${g}</div>`));
+      box.append(el(`<div class="grp">${g === 'New' ? 'New, try them' : g}</div>`));
       const grid = el('<div class="grid three"></div>');
-      for (const st of list) { const b = card(() => ({ ...lite(R), photos: [], art: { ...R.art, style: st } }), STYLE_NAMES[st], null, { w: 200, onPick: () => { commit('Changed style'); R.art.style = st; refresh(true); } }); refs.drawer.push(() => b.classList.toggle('on', R.art.style === st)); grid.append(b); }
+      for (const st of [...list].sort((a, b) => (uses[b] || 0) - (uses[a] || 0))) { const b = card(() => ({ ...lite(R), photos: [], art: { ...R.art, style: st } }), STYLE_NAMES[st], null, { w: 200, onPick: () => { commit('Changed style'); R.art.style = st; refresh(true); } }); refs.drawer.push(() => b.classList.toggle('on', R.art.style === st)); grid.append(b); }
       box.append(grid);
     }
   },
@@ -835,7 +838,7 @@ async function blobOf(fmt, scale, s = activeSize()) {
 async function download(fmt, scale, s = activeSize()) { save(await blobOf(fmt, scale, s), fileName(fmt, s)); }
 const mime = fmt => ({ jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[fmt]);
 const bytes = async b => new Uint8Array(await b.arrayBuffer());
-const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + name); };
+const save = (blob, name) => { bump(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + name); };
 const picture = () => { const f = id => { const s = sizeOf(id); return { jpg: '/images/' + fileName('jpg', s), webp: '/images/' + fileName('webp', s), w: s.w, h: s.h }; }; return pictureSnippet(f('blog-header'), f('blog-mobile'), altText()); };
 async function downloadZip() {
   toast('Making the ZIP'); const files = [];
@@ -889,6 +892,7 @@ async function pickSite() {
   try { siteDir = await showDirectoryPicker({ mode: 'readwrite', id: 'slate-site' }); await idb('readwrite', s => s.put(siteDir, 'site')); refresh(true); toast('Saving into ' + siteDir.name); return siteDir; } catch { return null; }
 }
 async function saveToSite() {
+  bump();
   if (!siteDir && !(await pickSite())) { if (!window.showDirectoryPicker) download('jpg', 1); return; }
   if ((await siteDir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await siteDir.requestPermission({ mode: 'readwrite' })) !== 'granted') { toast('Slate needs permission to write there'); return; }
   let dir = siteDir;
