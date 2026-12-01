@@ -9,6 +9,7 @@ import { askAI, getKey, setKey } from './ai.js';
 import { PAIRS, fontList, loadFont, isReady, categoryOf } from './fonts.js';
 import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
 import { LOOKS, strengthBase, setStrength } from './looks.js';
+import { NEW, itemBox, colourOf } from './items.js';
 
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -27,7 +28,8 @@ const FX = TREATMENTS.filter(t => !['original', 'soft'].includes(t));
 const BLENDS = [['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['difference', 'Difference'], ['lighten', 'Lighten'], ['darken', 'Darken'], ['luminosity', 'Luminosity']];
 const iconSvg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
 const deepMerge = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? deepMerge(a[k], v) : v; return a; };
-const normalize = r => deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || ''), r);
+// _edit marks text being typed into; it never outlives a page load
+const normalize = r => { const n = deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || ''), r); delete n.text._edit; n.items.forEach(i => delete i._edit); return n; };
 
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
@@ -162,8 +164,8 @@ function card(recipe, label, small, { w = 300, onPick, hover = true, onMore } = 
 }
 // a recipe's fonts, loaded once; then() redraws whatever needed them
 function withFonts(r, then) {
-  const T = r?.text; if (!T?.on) return;
-  const need = [[T.font, T.w || 600], ...(T.kicker ? [[T.kfont || 'Inter', 500]] : [])].filter(([f, w]) => !isReady(f, w));
+  const T = r?.text; if (!T) return;
+  const need = [...(T.on ? [[T.font, T.w || 600]] : []), ...(T.on && T.kicker ? [[T.kfont || 'Inter', 500]] : []), ...(r.items || []).filter(i => i.type === 'text').map(i => [i.font, i.w || 400])].filter(([f, w]) => !isReady(f, w));
   if (need.length) Promise.all(need.map(([f, w]) => loadFont(f, w).catch(() => {}))).then(() => then());
 }
 const lite = r => ({ ...r, finish: { ...r.finish, grain: 0, paper: 0 } });
@@ -179,7 +181,7 @@ function field(box, label, path, min = 0, max = 1, step = .01, fmt, refsArr = re
   i.oninput = () => { set(R, path, +i.value); refresh(); };
   // double-click resets, like most editors; photo and sticker paths fall back to their own defaults
   const def = get(defaultRecipe('', ''), path) ?? { amount: .3, contrast: 0, bright: 0, sat: 0, cz: 1, cx: 0, cy: 0, radius: .12, scale: .42, rotate: 0, opacity: 1, size: .35 }[path.split('.').pop()];
-  if (def != null) { f.title = 'Double-click to reset'; i.ondblclick = () => { commit('Reset ' + label.toLowerCase()); set(R, path, def); refresh(); }; }
+  if (def != null && !path.startsWith('items.')) { f.title = 'Double-click to reset'; i.ondblclick = () => { commit('Reset ' + label.toLowerCase()); set(R, path, def); refresh(); }; }
   refsArr.push(() => { const v = get(R, path); if (v == null) return; i.value = v; o.textContent = fmt(v); });
   box.append(f); return f;
 }
@@ -291,7 +293,7 @@ function applyBrand(r) {
 // a Look filled with this cover's title, photos, symbol and sizes
 function lookRecipe(L, from = R) {
   const r = normalize({ title: from.title, cat: from.cat, series: from.series });
-  for (const k of ['sizes', 'customSize', 'master', 'autoLayout', 'nudge', 'symbol', 'seed', 'photos']) r[k] = clone(from[k]);
+  for (const k of ['sizes', 'customSize', 'master', 'autoLayout', 'nudge', 'symbol', 'seed', 'photos', 'items']) r[k] = clone(from[k]);
   const { photo, ...rest } = clone(L.r); deepMerge(r, rest);
   if (photo) r.photos.forEach(p => Object.assign(p, photo));
   applyBrand(r);
@@ -299,8 +301,8 @@ function lookRecipe(L, from = R) {
   return r;
 }
 function applyLook(L) { const r = lookRecipe(L); commit('Used the ' + L.name.toLowerCase() + ' look'); beforeLook = clone(R); R = r; fixSel(); refresh(true); }
-function applyPair([f, w, k]) { commit('Changed type pair'); Object.assign(R.text, { font: f, w, kfont: k, kicker: R.text.kicker || !!R.cat }); recentFont(f, w); refresh(true); }
-function setFont(f, w) { commit('Changed font'); R.text.font = f; R.text.w = w; recentFont(f, w); refresh(true); }
+function applyPair([f, w, k]) { commit('Changed type pair'); const it = selItem(); if (it?.type === 'text') Object.assign(it, { font: f, w }); else Object.assign(R.text, { on: true, font: f, w, kfont: k, kicker: R.text.kicker || !!R.cat }); recentFont(f, w); refresh(true); }
+function setFont(f, w) { commit('Changed font'); const it = selItem(); if (it?.type === 'text') Object.assign(it, { font: f, w }); else Object.assign(R.text, { on: true, font: f, w }); recentFont(f, w); refresh(true); }
 function recentFont(f, w) { const l = load('slate:recentFonts', []).filter(x => x[0] !== f); l.unshift([f, w]); store('slate:recentFonts', l.slice(0, 8)); }
 const ALL_PAIRS = Object.values(PAIRS).flat();
 // Shuffle one layer, keep the rest
@@ -676,9 +678,10 @@ const PANELS = {
   },
   text(box) {
     layerHead(box, 'Text', 'Type pairs picked by hand, or any Google font', 'text');
-    togglec(box, 'Show text', 'text.on');
-    if (!R.text.on) return;
-    togglec(box, 'Small line above', 'text.kicker');
+    const add = el('<div class="adds"><button class="add h">Add a heading</button><button class="add s">Add a subheading</button><button class="add b">Add body text</button></div>');
+    [...add.children].forEach((b, i) => b.onclick = () => addLayer(['heading', 'subheading', 'body'][i])); box.append(add);
+    togglec(box, 'Show title', 'text.on');
+    if (R.text.on) togglec(box, 'Small line above', 'text.kicker');
     segc(box, 'Says', 'text.source', [['title', 'Title'], ['category', 'Category'], ['series', 'Series'], ['custom', 'Own']], refs.drawer, () => rebuild = true);
     if (R.text.source === 'custom') { const f = el('<div class="field"><input class="txt" placeholder="Your words"></div>'), i = f.firstChild; i.value = R.text.custom; i.onfocus = () => commit('Changed text'); i.oninput = () => { R.text.custom = i.value; refresh(); }; box.append(f); }
     h4(box, 'Type pairs', 'Your title in each');
@@ -831,6 +834,103 @@ function fontBrowser(box) {
 /* ---------- context toolbar + popovers ---------- */
 const selPhoto = () => R.photos.find(p => 'photo:' + p.id === sel);
 const selSticker = () => sel.startsWith('sticker:') ? R.stickers[+sel.slice(8)] : null;
+
+/* ---------- free items: text boxes and shapes you add yourself ---------- */
+const selItem = () => sel.startsWith('item:') ? R.items[+sel.slice(5)] : null;
+const ITEM_NAMES = { text: 'Text', rect: 'Rectangle', ellipse: 'Circle', line: 'Line' };
+const itemName = it => it.type === 'line' && it.arrow ? 'Arrow' : ITEM_NAMES[it.type];
+function addLayer(kind) {
+  const it = NEW[kind](), n = R.items.length;
+  // text takes the cover's own fonts, so it fits the look; each new item steps down a little so they never stack exactly
+  if (kind === 'heading') Object.assign(it, { font: R.text.font, w: R.text.w || 700 });
+  else if (it.type === 'text') it.font = R.text.kfont || 'Inter';
+  it.x = clamp(it.x + (n % 5) * .03, 0, .9); it.y = clamp(it.y + (n % 5) * .04, 0, .9);
+  commit('Added ' + itemName(it).toLowerCase()); R.items.push(it); sel = 'item:' + n; refresh(true);
+  if (it.type === 'text') setTimeout(() => editText(sel, true), 60);
+}
+function dupItem() { const it = selItem(); if (!it) return; commit('Duplicated ' + itemName(it).toLowerCase()); R.items.push({ ...clone(it), x: it.x + .03, y: it.y + .04 }); sel = 'item:' + (R.items.length - 1); refresh(true); }
+function moveItem(d) {
+  const i = +sel.slice(5), j = i + d; if (j < 0 || j >= R.items.length) return;
+  commit(d > 0 ? 'Brought forward' : 'Sent back'); [R.items[i], R.items[j]] = [R.items[j], R.items[i]]; sel = 'item:' + j; refresh(true);
+}
+
+/* ---------- typing on the canvas: double-click or Enter, like Canva and Express ---------- */
+function editText(id, selectAll) {
+  const b = boxOf(id); if (!b || $('board').querySelector('.inedit')) return;
+  const t = themeOf(R), k = cv.clientWidth / W, before = JSON.stringify(R), ta = el('<textarea class="inedit" spellcheck="false" aria-label="Edit text"></textarea>');
+  let o, value, apply, size, lh, font, w, track, color, left, width, align;
+  if (id === 'text') {
+    const T = part('text'), L = boxOf('text'), maxW = W * (.3 + .6 * T.width);
+    value = T.source === 'title' ? R.title : T.source === 'category' ? R.cat : T.source === 'series' ? (R.series || R.cat) : T.custom;
+    apply = v => { v = v.replace(/\s*\n\s*/g, ' ').trim(); if (!v) return; if (T.source === 'title') R.title = v; else if (T.source === 'category') R.cat = v; else if (T.source === 'series') R.series = v; else R.text.custom = v; };
+    o = R.text; size = L.size; lh = L.lh; font = T.font; w = L.f.w; track = T.tracking * size * .3; color = t[T.color] || t.ink; align = T.align;
+    width = maxW; left = align === 'left' ? L.x : align === 'right' ? L.x + L.w - maxW : L.x + L.w / 2 - maxW / 2;
+    if (T.upper) ta.style.textTransform = 'uppercase';
+  } else {
+    o = selItem(); value = o.text; apply = v => { o.text = v; };
+    size = o.size; lh = o.size * o.leading; font = o.font; w = o.w || 400; track = o.tracking * size; color = colourOf(o, t); align = o.align; left = b.x; width = b.w;
+    if (o.upper) ta.style.textTransform = 'uppercase';
+    if (o.rotate) ta.style.transform = `rotate(${o.rotate}deg)`;
+  }
+  Object.assign(ta.style, { left: left / W * 100 + '%', top: b.y / H * 100 + '%', width: width / W * 100 + '%', font: `${w} ${size * k}px "${font}"`, lineHeight: lh * k + 'px', letterSpacing: track * k + 'px', color, textAlign: align });
+  ta.value = value;
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  o._edit = true; draw(); $('board').append(ta); fit(); ta.focus(); selectAll ? ta.select() : ta.setSelectionRange(value.length, value.length);
+  let done = false;
+  const finish = () => {
+    if (done) return; done = true; delete o._edit; apply(ta.value); ta.remove();
+    const now = JSON.stringify(R); if (now !== before) { past.push({ r: before, label: 'Edited text' }); future.length = 0; }
+    refresh(true);
+  };
+  ta.oninput = () => { fit(); if (id !== 'text') { apply(ta.value); } };
+  ta.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && id === 'text' && !e.shiftKey)) { e.preventDefault(); ta.blur(); } };
+  ta.onblur = finish;
+}
+
+/* ---------- view zoom: Ctrl or pinch to zoom, scroll to pan when zoomed, like Canva and Figma ---------- */
+let vz = 1, vx = 0, vy = 0;
+function setView(z, px, py) {
+  const r = $('board').getBoundingClientRect(), cx = r.left + r.width / 2 - vx, cy = r.top + r.height / 2 - vy;
+  px ??= cx + vx; py ??= cy + vy; z = clamp(z, .25, 4);
+  vx = px - cx - z / vz * (px - cx - vx); vy = py - cy - z / vz * (py - cy - vy); vz = z;
+  if (Math.abs(vz - 1) < .01) { vz = 1; vx = vy = 0; }
+  showView();
+}
+function showView() { $('board').style.transform = vz === 1 ? '' : `translate(${vx}px, ${vy}px) scale(${vz})`; $('zPct').textContent = Math.round(vz * 100) + '%'; }
+const zoomBy = f => setView(vz * f);
+const fitView = () => { vz = 1; vx = vy = 0; showView(); };
+$('stage').addEventListener('wheel', e => {
+  if (view || e.target.closest('#drawer, .compare, .pop, .ctx')) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); setView(vz * Math.exp(-e.deltaY * .0025), e.clientX, e.clientY); }
+  else if (vz > 1) { e.preventDefault(); vx -= e.deltaX; vy -= e.deltaY; showView(); }
+}, { passive: false });
+$('zIn').onclick = () => zoomBy(1.25); $('zOut').onclick = () => zoomBy(.8); $('zPct').onclick = fitView;
+
+/* ---------- corner handles: drag to resize whatever is selected ---------- */
+$('selbox').querySelectorAll('i').forEach(h => h.onpointerdown = e => {
+  e.stopPropagation(); e.preventDefault(); if (sel === 'art') return;
+  const b = boxOf(sel); if (!b) return;
+  const c = [b.x + b.w / 2, b.y + b.h / 2], [x, y] = toCover(e), d0 = Math.max(4, Math.hypot(x - c[0], y - c[1]));
+  const o = objOf(sel), it = selItem(), orig = clone(o), T = sel === 'text' ? part('text') : null;
+  commit('Resized ' + (it ? itemName(it) : sel.split(':')[0]).toLowerCase()); h.setPointerCapture(e.pointerId); hideTip();
+  h.onpointermove = ev => {
+    const [mx, my] = toCover(ev), f = Math.hypot(mx - c[0], my - c[1]) / d0;
+    if (it) {
+      if (it.type === 'text') { it.size = clamp(orig.size * f, 6, 400); it.width = clamp(orig.width * f, .03, 1.5); }
+      else { it.w = clamp(orig.w * f, .01, 2); it.h = clamp(orig.h * f, 0, 2); }
+      const nb = itemBox(it, ctx); it.x = (c[0] - nb.w / 2) / W; if (it.type === 'line') it.y = orig.y; else it.y = (c[1] - nb.h / 2) / H;
+    } else if (T) { const px = (24 + 86 * orig.size) * f; T.size = clamp((px - 24) / 86, 0, 1); }
+    else if (selPhoto()) o.scale = clamp(orig.scale * f, .1, 1.2);
+    else if ('size' in o) o.size = clamp(orig.size * f, .02, 1);
+    refresh();
+  };
+  h.onpointerup = () => { h.onpointermove = null; refresh(true); };
+});
+
+/* ---------- Add menu ---------- */
+$('addBtn').onclick = e => { e.stopPropagation(); $('addMenu').hidden = !$('addMenu').hidden; };
+$('addMenu').querySelectorAll('[data-add]').forEach(b => b.onclick = () => { $('addMenu').hidden = true; addLayer(b.dataset.add); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#addMenu, #addBtn')) $('addMenu').hidden = true; });
 const pp = k => `photos.${R.photos.indexOf(selPhoto())}.${k}`;
 function buildCtx() {
   const c = $('ctx'); c.innerHTML = ''; refs.ctx = [];
@@ -862,6 +962,27 @@ function buildCtx() {
     pop('Size', b => textFields(b, refs.pop));
     div(); btn('Centre', () => { commit('Centred text'); R.text.x = .5; R.text.y = .5; R.text.align = 'center'; refresh(); });
     btn('Hide', () => { commit('Hid text'); R.text.on = false; sel = 'art'; refresh(true); });
+  } else if (selItem()) {
+    const it = selItem(), ip = k => `items.${R.items.indexOf(it)}.${k}`;
+    title(itemName(it));
+    if (it.type === 'text') {
+      btn(it.font + ' ▾', () => setPanel('text'));
+      btn('Edit', () => editText(sel));
+      pop('Size', b => { field(b, 'Size', ip('size'), 8, 240, 1, v => Math.round(v), refs.pop); field(b, 'Width', ip('width'), .05, 1, .01, undefined, refs.pop); field(b, 'Letter spacing', ip('tracking'), -.1, .4, .01, pct, refs.pop); field(b, 'Line height', ip('leading'), .8, 2, .01, undefined, refs.pop); segc(b, 'Align', ip('align'), [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.pop); segc(b, 'Capitals', ip('upper'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    }
+    const cb = pop('Colour', b => {
+      segc(b, 'Colour', ip('color'), [['ink', 'Ink'], ['acc', 'Accent'], ['line', 'Lines'], ['bg', 'Back']], refs.pop);
+      const ci = el('<label class="cpick"><span>Any colour</span><input type="color"></label>'), inp = ci.lastChild;
+      try { inp.value = colourOf(it, themeOf(R)); } catch { /* theme colour is not a hex */ }
+      inp.onpointerdown = () => commit('Changed colour'); inp.oninput = () => { it.color = inp.value; refresh(); }; b.append(ci);
+      if (it.type === 'rect' || it.type === 'ellipse') segc(b, 'Fill', ip('fill'), [['true', 'Solid'], ['false', 'Outline']], refs.pop);
+      if (it.type !== 'text') field(b, 'Line width', ip('stroke'), 1, 40, 1, v => Math.round(v), refs.pop);
+      if (it.type === 'rect') field(b, 'Corners', ip('radius'), 0, 1, .01, undefined, refs.pop);
+      if (it.type === 'line') segc(b, 'Arrow', ip('arrow'), [['false', 'Off'], ['true', 'On']], refs.pop);
+    });
+    cb.insertAdjacentHTML('afterbegin', '<span class="dot"></span>'); refs.ctx.push(() => cb.firstChild.style.background = colourOf(it, themeOf(R)));
+    pop('Position', b => { if (it.type !== 'text') { field(b, 'Width', ip('w'), .01, 1, .01, undefined, refs.pop); if (it.type !== 'line') field(b, 'Height', ip('h'), .01, 1, .01, undefined, refs.pop); } field(b, 'Turn', ip('rotate'), -180, 180, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', ip('opacity'), 0, 1, .01, undefined, refs.pop); });
+    div(); btn('Forward', () => moveItem(1)); btn('Back', () => moveItem(-1)); btn('Duplicate', dupItem); btn('Delete', removeSel);
   } else if (P) {
     title('Photo ' + (R.photos.indexOf(P) + 1));
     btn(TREAT_NAMES[P.treat] + ' ▾', () => setPanel('photos'));
@@ -914,6 +1035,7 @@ async function addPhotos(files) {
   if (!inPanel('photos')) setPanel('photos'); else refresh(true);
 }
 function removeSel() {
+  if (sel.startsWith('item:')) { commit('Deleted ' + itemName(selItem()).toLowerCase()); R.items.splice(+sel.slice(5), 1); sel = 'art'; refresh(true); return; }
   if (sel.startsWith('sticker:')) { commit('Deleted a sticker'); R.stickers.splice(+sel.slice(8), 1); sel = 'art'; refresh(true); return; }
   const i = R.photos.findIndex(p => 'photo:' + p.id === sel); if (i < 0) return; commit('Deleted a photo'); R.photos.splice(i, 1); sel = 'art'; refresh(true); }
 $('file').onchange = e => { addPhotos(e.target.files); e.target.value = ''; };
@@ -928,10 +1050,11 @@ function boxOf(id) {
   if (id === 'symbol') return R.symbol.on && R.symbol.icon !== 'none' ? symbolBox(R.symbol) : null;
   if (id === 'text') { if (!R.text.on) return null; const t = R.text.source === 'title' ? R.title : R.text.source === 'category' ? R.cat : R.text.source === 'series' ? (R.series || R.cat) : R.text.custom; return textLayout(ctx, R.text, t || ' '); }
   if (id.startsWith('sticker:')) { const k = R.stickers[+id.slice(8)]; return k ? stickerBox(k) : null; }
+  if (id.startsWith('item:')) { const it = R.items[+id.slice(5)]; return it ? itemBox(it, ctx) : null; }
   const p = R.photos.find(p => 'photo:' + p.id === id); return p && p.on ? photoBox(p) : null;
 }
 const cur = () => R;
-const objOf = id => id.startsWith('sticker:') ? R.stickers[+id.slice(8)] : id === 'text' ? part('text') : id === 'symbol' ? part('symbol') : R.photos.find(p => 'photo:' + p.id === id);
+const objOf = id => id.startsWith('item:') ? R.items[+id.slice(5)] : id.startsWith('sticker:') ? R.stickers[+id.slice(8)] : id === 'text' ? part('text') : id === 'symbol' ? part('symbol') : R.photos.find(p => 'photo:' + p.id === id);
 const toCover = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
 function drawSel() {
   const sb = $('selbox'), b = sel === 'art' ? { x: 0, y: 0, w: W, h: H } : boxOf(sel);
@@ -944,11 +1067,12 @@ let drag = null;
 cv.onpointerdown = e => {
   if (view) return;
   closePop();
-  const [x, y] = toCover(e), order = [...R.stickers.map((_, i) => 'sticker:' + i).reverse(), 'text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
+  const [x, y] = toCover(e), order = [...R.items.map((_, i) => 'item:' + i).reverse(), ...R.stickers.map((_, i) => 'sticker:' + i).reverse(), 'text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
   const hit = order.find(id => { const b = boxOf(id); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) || 'art';
   if (hit !== sel) { sel = hit; rebuild = true; }
   const o = hit === 'art' ? null : objOf(hit);
-  const A = part('art'); drag = { hit, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false };
+  const A = part('art'), b = hit.startsWith('item:') ? boxOf(hit) : null;
+  drag = { hit, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false, cx: b && (b.x + b.w / 2) / W - o.x, cy: b && (b.y + b.h / 2) / H - o.y };
   cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); refresh();
 };
 cv.onpointermove = e => {
@@ -960,7 +1084,9 @@ cv.onpointermove = e => {
     drag.o.panX = clamp(sx ? 0 : px, -.5, .5); drag.o.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
   } else {
     const o = drag.o; let nx = drag.ox + dx, ny = drag.oy + dy;
-    if (drag.hit === 'text' && o.align !== 'center') { o.x = nx; o.y = ny; guides(false, Math.abs(ny - .5) < .012); if (Math.abs(ny - .5) < .012) o.y = .5; }
+    // free items keep their top-left corner; snap their centre to the middle
+    if (drag.cx != null) { const sx = Math.abs(nx + drag.cx - .5) < .012, sy = Math.abs(ny + drag.cy - .5) < .012; o.x = sx ? .5 - drag.cx : nx; o.y = sy ? .5 - drag.cy : ny; guides(sx, sy); }
+    else if (drag.hit === 'text' && o.align !== 'center') { o.x = nx; o.y = ny; guides(false, Math.abs(ny - .5) < .012); if (Math.abs(ny - .5) < .012) o.y = .5; }
     else { const sx = Math.abs(nx - .5) < .012, sy = Math.abs(ny - .5) < .012; o.x = sx ? .5 : nx; o.y = sy ? .5 : ny; guides(sx, sy); }
   }
   refresh();
@@ -968,7 +1094,7 @@ cv.onpointermove = e => {
 cv.onpointerup = () => { drag = null; cv.classList.remove('grabbing'); guides(false, false); };
 let wheelT = 0;
 cv.addEventListener('wheel', e => {
-  if (view) return;
+  if (view || e.ctrlKey || e.metaKey || vz > 1) return;   // the stage zooms and pans the view
   e.preventDefault();
   if (performance.now() - wheelT > 600) commit(sel === 'art' ? 'Zoomed lines' : 'Resized ' + sel.split(':')[0]);
   wheelT = performance.now(); hideTip();
@@ -976,9 +1102,10 @@ cv.addEventListener('wheel', e => {
   if (sel === 'art' || sel === 'symbol' || sel === 'text') { const o = part(sel === 'art' ? 'art' : sel), k = sel === 'art' ? 'zoom' : 'size'; o[k] = sel === 'art' ? clamp(o[k] * f, .5, 2.5) : clamp(o[k] * f, .02, 1); }
   else if (P) P.scale = clamp(P.scale * f, .1, 1.2);
   else if (selSticker()) selSticker().size = clamp(selSticker().size * f, .05, 1);
+  else if (selItem()) { const it = selItem(); if (it.type === 'text') it.size = clamp(it.size * f, 6, 400); else { it.w = clamp(it.w * f, .01, 2); it.h = clamp(it.h * f, 0, 2); } }
   refresh();
 }, { passive: false });
-cv.ondblclick = () => { if (sel === 'text') setPanel('text'); else if (sel.startsWith('photo')) setPanel('photos'); else if (sel === 'art') setPanel('styles'); };
+cv.ondblclick = () => { if (sel === 'text' || selItem()?.type === 'text') editText(sel); else if (sel.startsWith('photo')) setPanel('photos'); else if (sel === 'art') setPanel('styles'); };
 
 /* ---------- scale bars: bottom = across, left = up/down, right = size ---------- */
 function barSpec() {
@@ -1189,14 +1316,25 @@ document.addEventListener('keydown', e => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 's') { e.preventDefault(); saveToSite(); return; }
+  if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(1.25); return; }
+  if (mod && k === '-') { e.preventDefault(); zoomBy(.8); return; }
+  if (mod && k === '0') { e.preventDefault(); fitView(); return; }
+  if (mod && k === 'd' && selItem()) { e.preventDefault(); dupItem(); return; }
+  if (mod && k === ']' && selItem()) { e.preventDefault(); moveItem(1); return; }
+  if (mod && k === '[' && selItem()) { e.preventDefault(); moveItem(-1); return; }
   if (mod) return;
+  if (k === 't') { addLayer('heading'); return; }
+  if (k === 'r') { addLayer('rect'); return; }
+  if (k === 'o') { addLayer('ellipse'); return; }
+  if (k === 'l') { addLayer('line'); return; }
+  if (k === 'enter' && (sel === 'text' || selItem()?.type === 'text')) { e.preventDefault(); editText(sel); return; }
   if (e.code === 'Space') { e.preventDefault(); shuffle('A'); }
   else if (k === 'c') shuffle('C');
   else if (k === 's') shuffle('S');
   else if (k === 'f') toggleFav();
   else if (k === 'b' && beforeLook && !e.repeat) { preview = beforeLook; draw(); }
   else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'art') { sel = 'art'; refresh(true); } }
-  else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker())) removeSel();
+  else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker() || selItem())) removeSel();
   else if (k.startsWith('arrow')) {
     e.preventDefault(); const st = e.shiftKey ? .02 : .004;
     const o = sel === 'art' ? null : objOf(sel), kx = o ? 'x' : 'panX', ky = o ? 'y' : 'panY', t = o || part('art');

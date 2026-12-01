@@ -1,6 +1,7 @@
 // Cover engine: draws a cover from a recipe. No DOM, no dependencies.
 // render(ctx, recipe, assets, {scale, thumb}) — ctx is any 2D context sized W*scale x H*scale.
 import { drawDecor, drawDetails, drawLayout, drawTexture, drawStickers } from './layers.js';
+import { drawItems } from './items.js';
 import { applyGL } from './gl.js';
 export const BASE = 630;
 export let W = 1200, H = BASE;
@@ -619,7 +620,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
   if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); ctx.restore(); }
   // 5. text
   const T = R.text;
-  if (T.on) {
+  if (T.on && !T._edit) {   // hidden while it is being typed into on the canvas
     const txt = T.source === 'title' ? R.title : T.source === 'category' ? R.cat : T.source === 'series' ? (R.series || R.cat) : T.custom;
     const kick = T.kicker ? (T.source === 'category' ? R.series : R.cat) || '' : '';
     const L = textLayout(ctx, T, txt || ' ', kick), ink = t[T.color];
@@ -643,6 +644,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
   drawDetails(ctx, R, t, 'over');
   drawTexture(ctx, R);
   drawStickers(ctx, R, t);
+  drawItems(ctx, R, t);
   // 6. finish
   const F = R.finish;
   if (F.vignette > 0) { const g = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${.7 * F.vignette})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -680,7 +682,7 @@ export function defaultRecipe(title, cat) {
     details: { items: [], label: '' },
     layout: { kind: 'none', cols: .5, line: .3, fill: .5, quote: '', size: .5 },
     texture: { kind: 'none', amount: .5, blend: 'multiply' },
-    stickers: [],
+    stickers: [], items: [],
     gl: { fx: 'none', amount: .5, time: 0 },
     motion: { kind: 'none', speed: .5, secs: 6 }, theme: 'cobalt', custom: null,
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },

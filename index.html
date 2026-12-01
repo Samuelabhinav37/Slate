@@ -46,10 +46,15 @@
     <div class="bar h" id="bx"><div class="tk"></div><span class="cap" id="cx"></span><span class="hd" id="hx"></span></div>
     <div class="bar v l" id="by"><div class="tk"></div><span class="cap" id="cy"></span><span class="hd" id="hy"></span></div>
     <div class="bar v r" id="bz"><div class="tk"></div><span class="cap" id="cz"></span><span class="hd" id="hz"></span></div>
-    <div class="tip" id="tip" hidden>Drag to move the lines, scroll to zoom <button id="tipX" aria-label="Close tip">×</button></div>
+    <div class="tip" id="tip" hidden>Drag to move, double-click text to type, Ctrl + scroll to zoom <button id="tipX" aria-label="Close tip">×</button></div>
   </div>
   <div class="sizesv" id="sizesv" hidden></div>
-  <div class="hint"><span><kbd>Drag</kbd> move</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Space</kbd> shuffle</span><span><kbd>C</kbd> colours</span><span><kbd>S</kbd> shapes</span><span class="dim" id="size">1200 × 630</span><button class="linkb" id="resetSize" hidden>Reset to master</button></div>
+  <div class="addm" id="addMenu" hidden>
+    <button data-add="heading">Heading <kbd>T</kbd></button><button data-add="subheading">Subheading</button><button data-add="body">Body text</button>
+    <span class="d"></span>
+    <button data-add="rect">Rectangle <kbd>R</kbd></button><button data-add="ellipse">Circle <kbd>O</kbd></button><button data-add="line">Line <kbd>L</kbd></button><button data-add="arrow">Arrow</button>
+  </div>
+  <div class="hint"><button class="addb" id="addBtn">+ Add</button><span><kbd>Double-click</kbd> type</span><span><kbd>Space</kbd> shuffle</span><span><kbd>Ctrl</kbd> + <kbd>Scroll</kbd> zoom</span><span class="dim" id="size">1200 × 630</span><button class="linkb" id="resetSize" hidden>Reset to master</button><span class="zoomc"><button id="zOut" aria-label="Zoom out">−</button><button id="zPct" title="Fit (Ctrl+0)">100%</button><button id="zIn" aria-label="Zoom in">+</button></span></div>
   <section class="compare" id="compare">
     <button class="lbl" id="cmpT"><b>Compare styles</b><span id="cmpS">Same cover, different looks</span></button>
     <div class="strip" id="strip"></div>
