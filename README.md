@@ -8,13 +8,13 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 
 ## What is in it
 
-- **Four layers.** Every cover is a Base (what fills the frame), a Subject (your photo, symbol or stickers), Text and a Finish (details, effects, grain). Each layer has its own Shuffle, so you can keep the text and only try new bases.
-- **For you.** 16 Looks, whole covers with a name like *Night sky*, *Swiss editorial* or *Riso poster*, filled with your title and photos. Hover to preview, click to use, *More like this* on any card. A strength slider runs from 0 to 200%, and holding B shows the cover before the Look. *Make another like this* puts your last saved cover's look on a new title.
+- **Three panels.** For you picks a look, Edit lists everything on the cover and opens what you click, Save holds sizes and downloads. Every cover is a Background (what fills the frame), a Subject (your photo, symbol or stickers), Text and a Finish (details, effects, grain). Each layer has its own Shuffle, so you can keep the text and only try new bases.
+- **For you.** 30 Looks, whole covers with a name like *Night sky*, *Swiss editorial* or *Riso poster*, filled with your title and photos. Hover to preview, click to use, *More like this* on any card. A strength slider runs from 0 to 200%, and holding B shows the cover before the Look. *Make another like this* puts your last saved cover's look on a new title.
 - **Try styles.** Your cover in one Look at a time. Arrow keys skip, like or find more like it, Enter uses it, G shows a grid.
 - **Taste.** Downloads, hearts, picks and skips teach Slate what you like, so For you puts those Looks first and still mixes in something new. It stays in this browser, fades over about a month, and Settings shows what it learned with a reset.
 - **Make.** Pick what the cover is for (blog post, social, dev platforms, newsletter, video, store, print or a custom size). Every size is redrawn sharp from one design. Tall sizes turn the layout on their own, and you can nudge one size without touching the rest (*Reset to master* undoes it). The **Sizes** tab shows them all.
 - **Ideas.** Six starting covers from your title and moods, made offline. **Ask AI** gets six more from Claude (needs your own API key, see below).
-- **29 styles.** Lines, shapes, patterns, networks, gradient bars and five new ones to try (Truchet, cells, woodcut, halftone field, dither gradient), each with live previews and a compare strip of 12 styles along the bottom.
+- **29 styles.** Lines, shapes, patterns, networks, gradient bars and five new ones to try (Truchet, cells, woodcut, halftone field, dither gradient), each with live previews of 12 styles along the bottom.
 - **26 colour themes.** Dark, warm, black and white and light, plus your own colours.
 - **Photos.** Up to 3 per cover, pasted, dropped or found on Wikimedia Commons (open licences only, the credit goes into the front matter). 23 effects, plus adjust (brightness, contrast, saturation, black and white), crop and flip, fill the cover, shapes, corners, border, shadow and blends.
 - **Elements.** Stickers (stars, tape, clips, stamps, hand-drawn marks) with outline and shadow, scatter, Decor (stars and dust that fill the empty space), Details (ruler frame, crosshair, mono label, dot grid, magazine edges, up to 2), and icon search from Lucide and Tabler or your own SVG.
@@ -25,7 +25,7 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 - **Effects.** One effect over the whole cover, light and glass effects drawn with WebGL (bloom, chromatic edge, liquid, ribbed glass, light beams, grain blur, lens), grain, paper, grunge, vignette, scanlines and frames.
 - **Motion.** Drift, zoom, turn, twinkle or pulse as a seamless loop, downloaded as MP4 or WebM.
 - **Scale bars.** Bottom moves, left moves up and down, right sets zoom or size, for whatever is selected. Double-click a bar to reset it.
-- **My looks.** Save covers you like with the heart (F).
+- **My looks.** Save covers you like with the heart (F); they show in For you.
 - **History.** Undo, redo and a list of recent changes.
 - **Header preview.** See the cover as a post header with a glass title pane.
 
