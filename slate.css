@@ -177,14 +177,6 @@ code{font-family:UIMono,monospace;font-size:11.5px;background:var(--pn2);padding
 .glass p{margin:0;font-style:italic;opacity:.75;font-size:14px}
 .board.col .hdr{place-items:stretch;justify-items:start}
 .board.col .glass{max-width:none;width:46%;height:100%;display:flex;flex-direction:column;justify-content:center;text-align:left;padding:0 5%;border-width:0 1px 0 0;border-radius:0}
-/* compare */
-.compare{position:absolute;left:0;right:0;bottom:0;padding:12px 22px 16px;border-top:1px solid var(--ln);background:rgba(12,12,14,.92);backdrop-filter:blur(10px)}
-.compare .lbl{all:unset;display:flex;justify-content:space-between;width:100%;margin-bottom:10px;color:var(--faint);font-size:12.5px;cursor:pointer}
-.compare .lbl b{color:var(--tx);font-weight:600}
-.compare.closed .strip{display:none}
-.compare.closed .lbl{margin:0}
-.strip{display:flex;gap:10px;overflow-x:auto;padding:3px 3px 4px}
-.strip .card{flex:0 0 148px}
 /* menus, toast */
 .menu{position:fixed;z-index:20;min-width:240px;padding:6px;background:rgba(24,24,28,.97);backdrop-filter:blur(14px);border:1px solid var(--ln2);border-radius:12px;box-shadow:0 20px 50px -14px #000}
 .menu button{display:flex;justify-content:space-between;gap:16px;width:100%;border:0;background:none;padding:9px 10px;border-radius:8px;text-align:left;color:var(--tx)}
@@ -205,7 +197,6 @@ code{font-family:UIMono,monospace;font-size:11.5px;background:var(--pn2);padding
 .tg small{color:var(--faint);font-size:11px;margin-left:4px}
 .wh{display:flex;gap:6px;align-items:center}.wh .txt{width:84px}.wh span{color:var(--faint)}
 /* tall sizes: keep card rows short, show the whole shape inside */
-.strip .card canvas{height:78px;object-fit:contain;background:none}
 .drawer .card canvas{max-height:200px;object-fit:contain;background:none}
 .szc .tag{color:var(--dim);margin-top:2px}.szc .tag i{font-style:normal;text-decoration:underline;cursor:pointer;margin-left:6px}
 .linkb{border:0;background:none;color:var(--hi);text-decoration:underline;font-size:12px;padding:0}
@@ -288,7 +279,6 @@ code{font-family:UIMono,monospace;font-size:11.5px;background:var(--pn2);padding
 .adds .h{font-size:20px;font-weight:700}.adds .s{font-size:15px;font-weight:600}.adds .b{font-size:13px}
 .cpick{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--dim);font-size:12.5px}
 .cpick input{width:34px;height:24px;border:0;padding:0;background:none;cursor:pointer}
-.compare{z-index:4}
 
 :root{--sel:#4c8dff}
 /* selection, the Figma way: hover outline, square handles, size tag, turn outside a corner */
@@ -314,24 +304,16 @@ code{font-family:UIMono,monospace;font-size:11.5px;background:var(--pn2);padding
 body.nodrawer{grid-template-columns:72px 0 1fr}
 body.nodrawer .drawer{visibility:hidden;padding:0;border:0}
 body.nodrawer .dclose{display:none}
-.compare.closed{display:none}
-.stage:has(.compare.closed){padding-bottom:30px}
-.hint .tog{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--ln2);background:none;color:var(--dim)}
-.hint .tog.on,.hint .tog:hover{color:var(--tx);background:rgba(255,255,255,.08)}
+.stage{padding-bottom:30px}
 body.zen{grid-template-columns:0 0 1fr;grid-template-rows:0 1fr}
 body.zen .rail,body.zen .top,body.zen .drawer{visibility:hidden;overflow:hidden;padding:0;border:0}
-body.zen .ctx,body.zen .hint,body.zen .compare,body.zen .dclose{display:none}
+body.zen .ctx,body.zen .hint,body.zen .dclose{display:none}
 body.zen .stage{padding-bottom:0}
 
 /* align, layers */
 .aligns{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding-top:10px}
 .aligns button{height:34px;border:0;border-radius:8px;background:rgba(255,255,255,.05);color:var(--dim);display:grid;place-items:center}
 .aligns button:hover{background:rgba(255,255,255,.1);color:var(--tx)}.aligns svg{width:17px;height:17px}
-.layersm{position:absolute;bottom:calc(100% + 10px);left:160px;z-index:7;width:250px;max-height:340px;overflow:auto;padding:6px;background:rgba(24,24,28,.96);backdrop-filter:blur(14px);border:1px solid var(--ln2);border-radius:13px;box-shadow:0 20px 50px -16px #000}
-.layersm[hidden]{display:none}
-.layersm button{display:flex;gap:10px;align-items:baseline;width:100%;height:34px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--dim);text-align:left}
-.layersm button b{font-weight:600;color:var(--tx);white-space:nowrap}.layersm button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-.layersm button:hover{background:rgba(255,255,255,.07)}.layersm button.on{background:rgba(76,141,255,.18)}
 
 /* phones: tab bar at the bottom, panel as a sheet above it, the cover fills the width */
 @media (max-width:760px){
@@ -347,9 +329,19 @@ body.zen .stage{padding-bottom:0}
   .ctx{max-width:calc(100vw - 20px);overflow-x:auto;top:8px}
   .hint{flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
   .hint > span:not(.zoomc){display:none}
-  .layersm{left:0}
   .dclose{left:auto;right:10px;top:auto;bottom:calc(62px + 42vh - 42px)}
   body.nodrawer .dclose{display:none}
-  .compare{display:none}
   body.zen{grid-template-rows:0 1fr 0 0}
 }
+
+/* Edit list and Save panel */
+.back{all:unset;cursor:pointer;color:var(--dim);font-size:12.5px;margin:0 0 10px;display:inline-block}.back:hover{color:var(--tx)}
+.erow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 4px;border:0;border-top:1px solid var(--ln);background:none;color:var(--tx);text-align:left;cursor:pointer}
+.erow:hover{background:rgba(255,255,255,.04)}.erow.on{background:rgba(76,141,255,.14)}
+.erow b{font-weight:600}.erow span{color:var(--faint);font-size:12px;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
+.erow .dot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+.drawer .dlp{width:auto;padding:0}.drawer .dlb{width:100%;justify-content:center;height:38px}
+.mlist{border-top:1px solid var(--ln);margin-top:4px;padding-top:6px}
+.mlist button{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;background:none;padding:9px 6px;border-radius:8px;text-align:left;color:var(--tx)}
+.mlist button:hover{background:rgba(255,255,255,.06)}.mlist button small{color:var(--faint)}.mlist hr{border:0;border-top:1px solid var(--ln);margin:5px 0}
+.drawer .dlh{margin:18px 0 8px}

@@ -35,7 +35,7 @@ const normalize = r => { const n = deepMerge(defaultRecipe(r.title || 'Untitled'
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 const assets = {};                         // photo id -> ImageBitmap (not saved)
-let R, sel = 'none', many = [], panel = load('slate:current', null) ? 'foryou' : 'make', size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
+let R, sel = 'none', many = [], panel = 'foryou', editSub = null, size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
 let suggestions = [], aiLooks = [], aiNote = '';
 const past = [], future = [];
 const moods = new Set(load('slate:moods', ['Dark']));
@@ -71,7 +71,7 @@ function refresh(full) {
     for (const f of [...refs.drawer, ...refs.ctx, ...refs.pop]) f();
     $('undo').disabled = !past.length; $('redo').disabled = !future.length;
     if (document.activeElement !== $('title')) $('title').value = R.title;
-    clearTimeout(saveT); saveT = setTimeout(() => { store('slate:current', R); queueCompare(); }, 300);
+    clearTimeout(saveT); saveT = setTimeout(() => store('slate:current', R), 300);
   });
 }
 // the size being edited; every chosen size draws from the same recipe
@@ -386,16 +386,27 @@ function toggleFav() {
 const drawer = $('drawer');
 // four layers: Base, Subject, Text, Finish. Older panel names land on the right layer and tab
 const LAYERS = {
-  base: ['Base', 'What fills the frame', [['styles', 'Style'], ['colours', 'Colour'], ['layout', 'Paper']]],
+  base: ['Background', 'What fills the frame', [['styles', 'Style'], ['colours', 'Colour'], ['layout', 'Paper']]],
   subject: ['Subject', 'What the post is about', [['photos', 'Photo'], ['elements', 'Symbol and stickers']]],
   finish: ['Finish', 'Small things that make it feel made', [['effects', 'Effects'], ['details', 'Details']]],
 };
-const WHERE = { ideas: ['foryou'], styles: ['base', 'styles'], colours: ['base', 'colours'], layout: ['base', 'layout'], photos: ['subject', 'photos'], elements: ['subject', 'elements'], effects: ['finish', 'effects'], details: ['finish', 'details'] };
+const WHERE = { ideas: ['foryou'], looks: ['foryou'], make: ['save'], base: ['base'], subject: ['subject'], text: ['text'], finish: ['finish'], styles: ['base', 'styles'], colours: ['base', 'colours'], layout: ['base', 'layout'], photos: ['subject', 'photos'], elements: ['subject', 'elements'], effects: ['finish', 'effects'], details: ['finish', 'details'] };
 const tabs = load('slate:tabs', { base: 'styles', subject: 'photos', finish: 'effects' });
-const inPanel = p => { const [to, tab] = WHERE[p] || [p]; return panel === to && (!tab || tabs[to] === tab); };
+// what Edit shows: a layer opened by hand (while the selection stays the same), else the selected thing, else the list of everything
+function editView() {
+  if (editSub && editSub.sel === sel) return editSub.p;
+  if (sel === 'art') return 'base';
+  if (sel === 'text') return 'text';
+  if (sel === 'symbol' || sel.startsWith('sticker:')) { tabs.subject = 'elements'; return 'subject'; }
+  if (sel.startsWith('photo:')) { tabs.subject = 'photos'; return 'subject'; }
+  if (sel.startsWith('item:')) return 'item';
+  return 'list';
+}
+const inPanel = p => { const [to, tab] = WHERE[p] || [p]; return panel === 'edit' && editView() === to && (!tab || tabs[to] === tab); };
 function setPanel(p) {
   if (document.body.classList.contains('nodrawer')) closeDrawer(false);
-  const [to, tab] = WHERE[p] || [p]; if (tab) { tabs[to] = tab; store('slate:tabs', tabs); }
+  let [to, tab] = WHERE[p] || [p]; if (tab) { tabs[to] = tab; store('slate:tabs', tabs); }
+  if (LAYERS[to] || to === 'text') { editSub = { p: to, sel }; to = 'edit'; }
   panel = to; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === to)); refresh(true);
 }
 // clicking the open panel's icon again closes the panel, like Figma and VS Code
@@ -419,6 +430,26 @@ function layerPanel(box, id) {
   for (const [k, l] of list) { const b = el(`<button role="tab" aria-selected="${tabs[id] === k}" class="${tabs[id] === k ? 'on' : ''}">${l}</button>`); b.onclick = () => setPanel(k); seg.append(b); }
   box.append(seg);
   nested = true; try { PANELS[tabs[id]](box); } finally { nested = false; }
+}
+function itemPanel(box, it) {
+  if (!it) return;
+  const ip = k => `items.${R.items.indexOf(it)}.${k}`;
+  box.append(el(`<h3>${esc(itemName(it))}</h3>`));
+  if (it.type === 'text') {
+    const ed = el('<button class="btn">Edit text</button>'); ed.onclick = () => editText(sel); box.append(ed);
+    field(box, 'Size', ip('size'), 8, 240, 1, v => Math.round(v)); field(box, 'Width', ip('width'), .05, 1, .01);
+    field(box, 'Letter spacing', ip('tracking'), -.1, .4, .01, pct); field(box, 'Line height', ip('leading'), .8, 2, .01);
+    segc(box, 'Align', ip('align'), [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]);
+    togglec(box, 'Shadow', ip('shadow')); field(box, 'Outline', ip('outline'), 0, 12, 1, v => Math.round(v));
+  } else {
+    if (it.type === 'rect' || it.type === 'ellipse') segc(box, 'Fill', ip('fill'), [['true', 'Solid'], ['false', 'Outline']]);
+    field(box, 'Line width', ip('stroke'), 1, 40, 1, v => Math.round(v));
+    if (it.type === 'rect') field(box, 'Corners', ip('radius'));
+    if (it.type === 'line') segc(box, 'Arrow', ip('arrow'), [['false', 'Off'], ['true', 'On']]);
+  }
+  segc(box, 'Colour', ip('color'), [['ink', 'Ink'], ['acc', 'Accent'], ['line', 'Lines'], ['bg', 'Back']]);
+  field(box, 'Opacity', ip('opacity')); field(box, 'Turn', ip('rotate'), -180, 180, 1, v => Math.round(v) + '°');
+  if (it.type === 'text') fontBrowser(box);
 }
 let pairTab = Object.keys(PAIRS)[0], fontQ = '', fontCat = '', fontN = 40, more = null;
 const h4 = (box, t, s) => box.append(el(`<h4>${t}${s ? `<span>${s}</span>` : ''}</h4>`));
@@ -455,7 +486,40 @@ const PANELS = {
     const g = el('<div class="grid"></div>');
     for (const Lk of list) { const b = card(() => lite(lookRecipe(Lk)), Lk.name, null, { onPick: () => applyLook(Lk), onMore: () => { more = Lk; drawer.scrollTop = 0; refresh(true); } }); refs.drawer.push(() => b.classList.toggle('on', R.look?.id === Lk.id)); g.append(b); }
     box.append(g);
+    if (looks.length || rolls.length) { h4(box, 'My looks', 'Saved with the heart'); nested = true; try { PANELS.looks(box); } finally { nested = false; } }
     PANELS.ideas(box, true);
+  },
+  edit(box) {
+    const v = editView();
+    if (v !== 'list') {
+      const bk = el('<button class="back">‹ Whole cover</button>'); bk.onclick = () => { editSub = null; setSel([]); refresh(true); }; box.append(bk);
+      if (v === 'item') return itemPanel(box, selItem());
+      return LAYERS[v] ? layerPanel(box, v) : PANELS[v](box);
+    }
+    head(box, 'Edit', sel === 'many' ? many.length + ' selected' : 'Click anything on the cover, or a row');
+    const t = themeOf(R), fin = R.finish.fx !== 'none' ? TREAT_NAMES[R.finish.fx] : R.gl.fx !== 'none' ? GL_FX[R.gl.fx] : R.finish.grain > .05 ? 'Grain' : 'None';
+    const row = (name, val, fn, on) => { const b = el(`<button class="erow${on ? ' on' : ''}"><b>${esc(name)}</b><span>${val}</span></button>`); b.onclick = fn; box.append(b); };
+    const open = p => () => { editSub = { p, sel }; refresh(true); };
+    row('Background', `${R.art.on ? esc(STYLE_NAMES[R.art.style]) : 'Hidden'} <i class="dot" style="background:${t.line}"></i>`, () => { setSel(['art']); refresh(true); });
+    row('Title', R.text.on ? esc(R.text.font) : 'Hidden', () => { if (R.text.on) setSel(['text']); else editSub = { p: 'text', sel }; refresh(true); });
+    row('Photos and icon', R.photos.length ? R.photos.length + (R.photos.length > 1 ? ' photos' : ' photo') : R.symbol.on && R.symbol.icon !== 'none' ? esc(R.symbol.icon) : 'None', open('subject'));
+    row('Finish', esc(fin), open('finish'));
+    const added = ORDER().filter(id => id.startsWith('item:') || id.startsWith('sticker:'));
+    if (added.length) {
+      h4(box, 'Added', 'Top first');
+      for (const id of added) { const it = id.startsWith('item:') ? R.items[+id.slice(5)] : null; row(NAME(id), esc(String(it?.type === 'text' ? it.text : '').slice(0, 24)), e => { setSel(e.shiftKey ? [...new Set([...selIds(), id])] : [id]); refresh(true); }, selIds().includes(id)); }
+    }
+    h4(box, 'Quick');
+    const q = el('<div class="chips"><button class="chip">Shuffle all</button><button class="chip">Colours</button><button class="chip">Shapes</button><button class="chip">Look from an image</button></div>'), [a1, a2, a3, a4] = q.children;
+    a1.onclick = () => shuffle('A'); a2.onclick = () => shuffle('C'); a3.onclick = () => shuffle('S');
+    a4.onclick = () => { const i = el('<input type="file" accept="image/*">'); i.onchange = () => mood(i.files[0]); i.click(); };
+    box.append(q);
+  },
+  save(box) {
+    head(box, 'Save', 'Every size comes from this one cover');
+    nested = true; try { PANELS.make(box); } finally { nested = false; }
+    downloadPanel(box);
+    const list = el('<div class="mlist"></div>'); for (const it of saveItems()) addItem(list, it); box.append(list);
   },
   make(box) {
     head(box, 'What are you making?', 'Pick one or more. Every size is drawn from this one design');
@@ -972,20 +1036,6 @@ function alignPop(b) {
   b.append(g);
 }
 
-/* ---------- layers: everything on the cover, top first ---------- */
-function showLayers() {
-  const m = $('layersMenu'); m.innerHTML = '';
-  for (const id of ORDER()) {
-    if (!boxOf(id)) continue;
-    const it = id.startsWith('item:') ? R.items[+id.slice(5)] : null, sub = it?.type === 'text' ? it.text : id === 'text' ? R.title : '';
-    const b = el(`<button class="${selIds().includes(id) ? 'on' : ''}"><b>${esc(NAME(id))}</b><span>${esc(String(sub).slice(0, 26))}</span></button>`);
-    b.onclick = e => { setSel(e.shiftKey ? [...new Set([...selIds(), id])] : [id]); refresh(true); showLayers(); };
-    m.append(b);
-  }
-  const bg = el(`<button class="${sel === 'art' ? 'on' : ''}"><b>Background</b><span></span></button>`); bg.onclick = () => { setSel(['art']); refresh(true); showLayers(); }; m.append(bg);
-}
-$('layersBtn').onclick = e => { e.stopPropagation(); const m = $('layersMenu'); m.hidden = !m.hidden; if (!m.hidden) showLayers(); };
-
 /* ---------- copy and paste objects, also between covers and tabs ---------- */
 document.addEventListener('copy', e => {
   if (e.target.closest?.('input, textarea')) return;
@@ -1002,7 +1052,7 @@ function pasteObjects(text) {
 /* ---------- Add menu ---------- */
 $('addBtn').onclick = e => { e.stopPropagation(); $('addMenu').hidden = !$('addMenu').hidden; };
 $('addMenu').querySelectorAll('[data-add]').forEach(b => b.onclick = () => { $('addMenu').hidden = true; addLayer(b.dataset.add); });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#addMenu, #addBtn')) $('addMenu').hidden = true; if (!e.target.closest('#layersMenu, #layersBtn')) $('layersMenu').hidden = true; });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#addMenu, #addBtn')) $('addMenu').hidden = true; });
 const pp = k => `photos.${R.photos.indexOf(selPhoto())}.${k}`;
 function buildCtx() {
   const c = $('ctx'); c.innerHTML = ''; refs.ctx = [];
@@ -1042,7 +1092,7 @@ function buildCtx() {
     const it = selItem(), ip = k => `items.${R.items.indexOf(it)}.${k}`;
     title(itemName(it));
     if (it.type === 'text') {
-      btn(it.font + ' ▾', () => setPanel('text'));
+      btn(it.font + ' ▾', () => setPanel('edit'));
       btn('Edit', () => editText(sel));
       pop('Size', b => { field(b, 'Size', ip('size'), 8, 240, 1, v => Math.round(v), refs.pop); field(b, 'Width', ip('width'), .05, 1, .01, undefined, refs.pop); field(b, 'Letter spacing', ip('tracking'), -.1, .4, .01, pct, refs.pop); field(b, 'Line height', ip('leading'), .8, 2, .01, undefined, refs.pop); segc(b, 'Align', ip('align'), [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.pop); segc(b, 'Capitals', ip('upper'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Shadow', ip('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); field(b, 'Outline', ip('outline'), 0, 12, .5, v => (+v).toFixed(1), refs.pop); });
     }
@@ -1309,24 +1359,6 @@ for (const [id, axis] of [['bx', 'x'], ['by', 'y'], ['bz', 'z']]) {
   bar.ondblclick = () => { const s = barSpec(); if (!s) return; commit('Reset ' + s.cap[{ x: 0, y: 1, z: 2 }[axis]].toLowerCase()); const [k, , , mid] = s[axis]; s.o[k] = mid; refresh(); };
 }
 
-/* ---------- compare strip ---------- */
-const CMP = ['contours', 'fan', 'ribbon', 'waves', 'ring', 'band', 'bars', 'burst', 'constellation', 'fluid', 'concentric', 'orbit'];
-let cmpKey = '';
-function queueCompare() {
-  if ($('compare').classList.contains('closed')) return;
-  const k = JSON.stringify({ ...R, art: { ...R.art, style: 0 }, photos: R.photos.length, size: sizeKey });
-  if (k === cmpKey) { [...$('strip').children].forEach(b => b.classList.toggle('on', b.dataset.s === R.art.style)); return; }
-  cmpKey = k; const s = $('strip'); s.innerHTML = '';
-  for (const st of CMP) {
-    const b = card(() => ({ ...lite(R), art: { ...R.art, style: st } }), STYLE_NAMES[st], null, { w: 260, onPick: () => { commit('Changed style'); R.art.style = st; refresh(true); } });
-    b.dataset.s = st; b.classList.toggle('on', R.art.style === st); s.append(b);
-  }
-}
-$('cmpT').onclick = () => { const c = $('compare'); c.classList.toggle('closed'); store('slate:cmp', c.classList.contains('closed')); cmpKey = ''; queueCompare(); };
-if (load('slate:cmp', true)) $('compare').classList.add('closed');
-const cmpState = () => $('cmpDock').classList.toggle('on', !$('compare').classList.contains('closed'));
-$('cmpDock').onclick = () => { $('cmpT').click(); cmpState(); }; $('cmpT').addEventListener('click', cmpState); cmpState();
-
 /* ---------- top bar ---------- */
 $('title').oninput = e => { R.title = e.target.value; refresh(); };
 $('title').onfocus = () => commit('Changed title');
@@ -1369,7 +1401,7 @@ function downloadPanel(m) {
     save(await blobOf(dl.fmt, dl.scale, list[0]), fileName(dl.fmt, list[0]));
   };
   box.append(go); m.append(box, el('<hr>'));
-  function redraw() { const keep = m.style.left; m.innerHTML = ''; downloadPanel(m); for (const it of saveItems()) addItem(m, it); m.style.left = keep; }
+  function redraw() { if (m === drawer) return refresh(true); const keep = m.style.left; m.innerHTML = ''; downloadPanel(m); for (const it of saveItems()) addItem(m, it); m.style.left = keep; }
 }
 function addItem(m, it) { if (it === '-') { m.append(el('<hr>')); return; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
 const saveItems = () => [
@@ -1384,7 +1416,7 @@ const saveItems = () => [
   { label: 'Copy recipe', small: 'JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Recipe copied') },
   { label: 'Paste recipe', fn: pasteRecipe },
 ];
-$('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, saveItems(), downloadPanel);
+$('saveBtn').onclick = () => setPanel('save');
 
 /* ---------- saving ---------- */
 const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover';
@@ -1511,7 +1543,7 @@ document.addEventListener('keydown', e => {
   else if (k === 's') shuffle('S');
   else if (k === 'f') toggleFav();
   else if (k === 'b' && beforeLook && !e.repeat) { preview = beforeLook; draw(); }
-  else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'none') { setSel([]); refresh(true); } }
+  else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'none' || editSub) { editSub = null; setSel([]); refresh(true); } }
   else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker() || selItem() || sel === 'many')) removeSel();
   else if (k.startsWith('arrow')) {
     e.preventDefault(); const st = e.shiftKey ? .02 : .004;
