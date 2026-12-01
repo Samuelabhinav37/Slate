@@ -166,6 +166,9 @@ function field(box, label, path, min = 0, max = 1, step = .01, fmt, refsArr = re
   i.onpointerdown = i.onkeydown = () => { if (!i.dataset.c) { commit('Changed ' + label.toLowerCase()); i.dataset.c = 1; } };
   i.onchange = () => delete i.dataset.c;
   i.oninput = () => { set(R, path, +i.value); refresh(); };
+  // double-click resets, like most editors; photo and sticker paths fall back to their own defaults
+  const def = get(defaultRecipe('', ''), path) ?? { amount: .3, contrast: 0, bright: 0, sat: 0, cz: 1, cx: 0, cy: 0, radius: .12, scale: .42, rotate: 0, opacity: 1, size: .35 }[path.split('.').pop()];
+  if (def != null) { f.title = 'Double-click to reset'; i.ondblclick = () => { commit('Reset ' + label.toLowerCase()); set(R, path, def); refresh(); }; }
   refsArr.push(() => { const v = get(R, path); if (v == null) return; i.value = v; o.textContent = fmt(v); });
   box.append(f); return f;
 }
@@ -290,11 +293,14 @@ const PANELS = {
     for (const u of USES) {
       if (!u.sizes.some(([k]) => R.sizes.includes(u.id + '-' + k))) continue;
       h4(box, u.name);
+      const g = el('<div class="sizes-g"></div>');
       for (const [k, name, w, h] of u.sizes) {
-        const id = u.id + '-' + k, f = el(`<div class="tg"><span>${name} <small class="mono">${w} × ${h}</small></span><button class="sw2${R.sizes.includes(id) ? ' on' : ''}" aria-label="${name}"></button></div>`);
-        f.lastChild.onclick = () => setSizes(R.sizes.includes(id) ? R.sizes.filter(i => i !== id) : [...R.sizes, id], 'Changed sizes');
-        box.append(f);
+        const id = u.id + '-' + k, on = R.sizes.includes(id), sc = 34 / Math.max(w, h);
+        const b = el(`<button class="szt${on ? ' on' : ''}" role="checkbox" aria-checked="${on}"><i style="width:${Math.round(w * sc)}px;height:${Math.round(h * sc)}px"></i><span>${name}</span><small class="mono">${w} × ${h}</small></button>`);
+        b.onclick = () => setSizes(on ? R.sizes.filter(i => i !== id) : [...R.sizes, id], (on ? 'Removed ' : 'Added ') + name);
+        g.append(b);
       }
+      box.append(g);
     }
     h4(box, 'Custom');
     const c = el('<div class="wh"><input class="txt" type="number" min="64" max="8000" placeholder="Width" aria-label="Width"><span>×</span><input class="txt" type="number" min="64" max="8000" placeholder="Height" aria-label="Height"><button class="btn">Use</button></div>'), [cw, ch] = c.querySelectorAll('input');
@@ -633,15 +639,20 @@ function buildCtx() {
   } else if (P) {
     title('Photo ' + (R.photos.indexOf(P) + 1));
     btn(TREAT_NAMES[P.treat] + ' ▾', () => setPanel('photos'));
-    pop('Adjust', b => { field(b, 'Strength', pp('amount'), 0, 1, .01, undefined, refs.pop); field(b, 'Contrast', pp('contrast'), -1, 1, .01, pct, refs.pop); field(b, 'Brightness', pp('bright'), -1, 1, .01, pct, refs.pop); segc(b, 'Invert', pp('invert'), [['false', 'Off'], ['true', 'On']], refs.pop); });
-    pop('Edit', b => {
-      field(b, 'Crop', pp('cz'), 1, 3, .01, v => pct(v) + '%', refs.pop); field(b, 'Slide across', pp('cx'), -1, 1, .01, pct, refs.pop); field(b, 'Slide down', pp('cy'), -1, 1, .01, pct, refs.pop);
-      field(b, 'Saturation', pp('sat'), -1, 1, .01, pct, refs.pop);
-      segc(b, 'Black and white', pp('bw'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Flip', pp('flip'), [['false', 'Off'], ['true', 'On']], refs.pop);
-      segc(b, 'Shadow', pp('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); field(b, 'Corners', pp('radius'), 0, .5, .01, undefined, refs.pop);
+    pop('Adjust', b => {
+      field(b, 'Brightness', pp('bright'), -1, 1, .01, pct, refs.pop); field(b, 'Contrast', pp('contrast'), -1, 1, .01, pct, refs.pop); field(b, 'Saturation', pp('sat'), -1, 1, .01, pct, refs.pop);
+      field(b, 'Effect strength', pp('amount'), 0, 1, .01, undefined, refs.pop);
+      segc(b, 'Black and white', pp('bw'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Invert', pp('invert'), [['false', 'Off'], ['true', 'On']], refs.pop);
+      const r = el('<button class="btn">Reset adjustments</button>'); r.onclick = () => { commit('Reset adjustments'); Object.assign(P, { bright: 0, contrast: 0, sat: 0, amount: .3, bw: false, invert: false }); refresh(); }; b.append(r);
     });
-    pop('Shape', b => { segc(b, 'Shape', pp('mask'), [['rect', 'Square'], ['rounded', 'Round'], ['circle', 'Circle'], ['arch', 'Arch'], ['fade', 'Fade']], refs.pop); segc(b, 'Border', pp('border'), [['false', 'Off'], ['true', 'On']], refs.pop); });
-    pop('Size', b => { segc(b, 'Fill the cover', pp('fill'), [['false', 'Off'], ['true', 'On']], refs.pop); field(b, 'Size', pp('scale'), .1, 1.2, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', pp('rotate'), -45, 45, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', pp('opacity'), 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', pp('blend'), BLENDS, refs.pop); });
+    pop('Crop', b => {
+      segc(b, 'Fill the cover', pp('fill'), [['false', 'Off'], ['true', 'On']], refs.pop);
+      field(b, 'Zoom in', pp('cz'), 1, 3, .01, v => pct(v) + '%', refs.pop); field(b, 'Slide across', pp('cx'), -1, 1, .01, pct, refs.pop); field(b, 'Slide down', pp('cy'), -1, 1, .01, pct, refs.pop);
+      segc(b, 'Flip', pp('flip'), [['false', 'Off'], ['true', 'On']], refs.pop);
+      const r = el('<button class="btn">Reset crop</button>'); r.onclick = () => { commit('Reset crop'); Object.assign(P, { cz: 1, cx: 0, cy: 0, flip: false }); refresh(); }; b.append(r);
+    });
+    pop('Shape', b => { segc(b, 'Shape', pp('mask'), [['rect', 'Square'], ['rounded', 'Round'], ['circle', 'Circle'], ['arch', 'Arch'], ['fade', 'Fade']], refs.pop); field(b, 'Corners', pp('radius'), 0, .5, .01, undefined, refs.pop); segc(b, 'Border', pp('border'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Shadow', pp('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    pop('Size', b => { field(b, 'Size', pp('scale'), .1, 1.2, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', pp('rotate'), -45, 45, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', pp('opacity'), 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', pp('blend'), BLENDS, refs.pop); });
     div(); btn('Delete', removeSel);
   } else if (selSticker()) {
     const k = selSticker(), sp = key => `stickers.${R.stickers.indexOf(k)}.${key}`;
@@ -795,8 +806,8 @@ $('title').oninput = e => { R.title = e.target.value; refresh(); };
 $('title').onfocus = () => commit('Changed title');
 $('undo').onclick = undo; $('redo').onclick = redo; $('fav').onclick = toggleFav;
 $('views').onclick = e => { const v = e.target.closest('button')?.dataset.v; if (v == null) return; view = +v; delete $('sizesv').dataset.k; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); refresh(); };
-function menu(id, anchor, items) {
-  const m = $(id); closeMenus(); m.innerHTML = '';
+function menu(id, anchor, items, top) {
+  const m = $(id); closeMenus(); m.innerHTML = ''; top?.(m);
   for (const it of items) { if (it === '-') { m.append(el('<hr>')); continue; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
   const r = anchor.getBoundingClientRect(); m.hidden = false; m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.min(innerWidth - m.offsetWidth - 10, r.right - m.offsetWidth) + 'px';
 }
@@ -806,21 +817,46 @@ $('histBtn').onclick = e => {
   if (items.length === 1) items.push({ label: 'No changes yet', fn: () => {} });
   menu('histMenu', e.currentTarget, items);
 };
-$('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, [
+const dl = load('slate:dl', { fmt: 'jpg', all: false, scale: 1 });
+const FORMATS = [['jpg', 'JPG', 'Share anywhere'], ['png', 'PNG', 'Sharp edges, bigger file'], ['webp', 'WebP', 'Smallest file for your site'], ['pdf', 'PDF', 'Print, one page per size'], ['video', 'Video', 'The motion loop as MP4 or WebM']];
+function downloadPanel(m) {
+  const box = el('<div class="dlp"><div class="dlh">Download</div></div>'), ids = () => dl.all ? R.sizes : [size];
+  const fmts = FORMATS.filter(([k]) => k !== 'video' || R.motion.kind !== 'none');
+  if (!fmts.some(f => f[0] === dl.fmt)) dl.fmt = 'jpg';
+  const list = el('<div class="dlf" role="radiogroup" aria-label="File type"></div>');
+  for (const [k, name, use] of fmts) {
+    const b = el(`<button role="radio" aria-checked="${dl.fmt === k}" class="${dl.fmt === k ? 'on' : ''}"><b>${name}</b><span>${use}</span>${k === 'jpg' ? '<em>Suggested</em>' : ''}</button>`);
+    b.onclick = e => { e.stopPropagation(); dl.fmt = k; store('slate:dl', dl); redraw(); }; list.append(b);
+  }
+  box.append(list);
+  const seg = (label, opts, key) => { const f = el(`<div class="dls"><span>${label}</span><div class="seg"></div></div>`); for (const [v, l] of opts) { const b = el(`<button class="${String(dl[key]) === String(v) ? 'on' : ''}">${l}</button>`); b.onclick = e => { e.stopPropagation(); dl[key] = v; store('slate:dl', dl); redraw(); }; f.lastChild.append(b); } box.append(f); };
+  if (R.sizes.length > 1 && dl.fmt !== 'video') seg('Sizes', [[false, 'This size'], [true, `All ${R.sizes.length}`]], 'all');
+  if (['jpg', 'png', 'webp'].includes(dl.fmt)) seg('Scale', [[1, '1x'], [2, '2x']], 'scale');
+  const s = activeSize(), n = dl.fmt === 'video' ? 1 : ids().length, k = dl.fmt === 'pdf' || dl.fmt === 'video' ? 1 : dl.scale;
+  box.append(el(`<p class="dln">${n > 1 ? `${n} files in one ZIP` : `${Math.round(s.w * k)} × ${Math.round(s.h * k)} px`}</p>`));
+  const go = el('<button class="pill pri dlb">Download</button>');
+  go.onclick = async () => {
+    closeMenus(); const list = ids().map(id => sizeOf(id, R.customSize));
+    if (dl.fmt === 'video') return downloadVideo();
+    if (dl.fmt === 'pdf') return downloadPdf(list);
+    if (list.length > 1) return downloadZip([dl.fmt], list, dl.scale);
+    save(await blobOf(dl.fmt, dl.scale, list[0]), fileName(dl.fmt, list[0]));
+  };
+  box.append(go); m.append(box, el('<hr>'));
+  function redraw() { const keep = m.style.left; m.innerHTML = ''; downloadPanel(m); for (const it of saveItems()) addItem(m, it); m.style.left = keep; }
+}
+function addItem(m, it) { if (it === '-') { m.append(el('<hr>')); return; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
+const saveItems = () => [
   { label: siteDir ? 'Save into ' + siteDir.name : 'Save into my site', small: siteDir ? 'public/images' : 'pick folder once', fn: saveToSite },
-  { label: 'Download JPG', small: `${activeSize().w} × ${activeSize().h}`, fn: () => download('jpg', 1) },
-  { label: 'Download PNG, sharp', small: `${activeSize().w * 2} × ${activeSize().h * 2}`, fn: () => download('png', 2) },
-  { label: 'Download WebP', small: 'smaller file', fn: () => download('webp', 1) },
-  { label: 'Download ZIP', small: R.sizes.length + (R.sizes.length > 1 ? ' sizes' : ' size') + ', JPG and WebP', fn: downloadZip },
-  { label: 'Download PDF', small: R.sizes.length > 1 ? 'one page per size' : '300 dpi', fn: downloadPdf },
-  ...(R.motion.kind !== 'none' ? [{ label: 'Download video', small: (videoType() || '').includes('mp4') ? 'MP4' : 'WebM', fn: () => downloadVideo() }] : []),
+  { label: 'Download everything', small: 'ZIP of all sizes, JPG and WebP', fn: () => downloadZip() },
   '-',
   { label: 'Copy front matter', small: 'ogImage', fn: () => copy(frontMatter(), 'Front matter copied') },
   ...(R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile') ? [{ label: 'Copy picture code', small: 'header for phones and desktop', fn: () => copy(picture(), 'Picture code copied') }] : []),
   { label: 'Copy link to this cover', fn: () => copy(shareLink(), 'Link copied') },
   { label: 'Copy recipe', small: 'JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Recipe copied') },
   { label: 'Paste recipe', fn: pasteRecipe },
-]);
+];
+$('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, saveItems(), downloadPanel);
 
 /* ---------- saving ---------- */
 const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover';
@@ -840,17 +876,17 @@ const mime = fmt => ({ jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
 const bytes = async b => new Uint8Array(await b.arrayBuffer());
 const save = (blob, name) => { bump(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + name); };
 const picture = () => { const f = id => { const s = sizeOf(id); return { jpg: '/images/' + fileName('jpg', s), webp: '/images/' + fileName('webp', s), w: s.w, h: s.h }; }; return pictureSnippet(f('blog-header'), f('blog-mobile'), altText()); };
-async function downloadZip() {
+async function downloadZip(fmts = ['jpg', 'webp'], list = R.sizes.map(id => sizeOf(id, R.customSize)), scale = 1) {
   toast('Making the ZIP'); const files = [];
-  for (const id of R.sizes) { const s = sizeOf(id, R.customSize); for (const fmt of ['jpg', 'webp']) files.push({ name: fileName(fmt, s), data: await bytes(await blobOf(fmt, 1, s)) }); }
+  for (const s of list) for (const fmt of fmts) files.push({ name: fileName(fmt, s), data: await bytes(await blobOf(fmt, scale, s)) });
   files.push({ name: slug() + '.recipe.json', data: JSON.stringify({ ...R, photos: R.photos.map(({ id, ...p }) => p) }, null, 1) });
   if (R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile')) files.push({ name: 'picture.html', data: picture() });
   if (credits().length) files.push({ name: 'credits.txt', data: credits().join('\n') });
   save(zip(files), slug() + '-covers.zip');
 }
-async function downloadPdf() {
+async function downloadPdf(list = R.sizes.map(id => sizeOf(id, R.customSize))) {
   toast('Making the PDF'); const pages = [];
-  for (const id of R.sizes) { const s = sizeOf(id, R.customSize); pages.push({ jpeg: await bytes(await blobOf('jpg', 1, s)), w: s.w, h: s.h }); }
+  for (const s of list) { pages.push({ jpeg: await bytes(await blobOf('jpg', 1, s)), w: s.w, h: s.h }); }
   save(pdf(pages), slug() + '.pdf');
 }
 
