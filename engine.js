@@ -1,6 +1,11 @@
 // Cover engine: draws a cover from a recipe. No DOM, no dependencies.
 // render(ctx, recipe, assets, {scale, thumb}) — ctx is any 2D context sized W*scale x H*scale.
-export const W = 1200, H = 630;
+export const BASE = 630;
+export let W = 1200, H = BASE;
+// Draw at any shape. The design space keeps its short side at BASE, so symbol, text and line weight
+// are measured from the shorter side and look the same at 2400 × 1000 and 1080 × 1350.
+// Returns the pixel scale: render with scale = setSize(w, h) for a w × h image.
+export function setSize(w, h) { const k = Math.min(w, h) / BASE; W = w / k; H = h / k; return k; }
 
 /* ---------- themes: bg, bg2 (field gradient), line (art), acc (highlight), ink (text) ---------- */
 export const THEME_GROUPS = {
@@ -570,7 +575,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
 /* ---------- a fresh recipe ---------- */
 export function defaultRecipe(title, cat) {
   return {
-    title, cat, series: '', seed: 1, theme: 'cobalt', custom: null,
+    title, cat, series: '', seed: 1, sizes: ['blog-share'], customSize: null, theme: 'cobalt', custom: null,
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],

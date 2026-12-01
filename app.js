@@ -1,5 +1,6 @@
-import { W, H, THEME_GROUPS, THEMES, ICONS, FONTS, STYLE_GROUPS, STYLE_NAMES, TREATMENTS, TREAT_NAMES, render, defaultRecipe, themeOf, photoBox, symbolBox, textLayout } from './engine.js';
+import { W, H, setSize, THEME_GROUPS, THEMES, ICONS, FONTS, STYLE_GROUPS, STYLE_NAMES, TREATMENTS, TREAT_NAMES, render, defaultRecipe, themeOf, photoBox, symbolBox, textLayout } from './engine.js';
 import { ideas, MOODS } from './ideas.js';
+import { USES, SIZES, DEFAULT_SIZE, sizeOf } from './sizes.js';
 import { askAI, getKey, setKey } from './ai.js';
 
 /* ---------- small helpers ---------- */
@@ -24,7 +25,7 @@ const normalize = r => deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || '
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 const assets = {};                         // photo id -> ImageBitmap (not saved)
-let R, sel = 'art', panel = 'ideas', view = 0, preview = null, nextId = 1, shift = 0;
+let R, sel = 'art', panel = load('slate:current', null) ? 'ideas' : 'make', size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
 let suggestions = [], aiLooks = [], aiNote = '';
 const past = [], future = [];
 const moods = new Set(load('slate:moods', ['Dark']));
@@ -52,6 +53,7 @@ function refresh(full) {
   if (full) rebuild = true;
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => {
+    applySize();
     if (rebuild) { rebuild = false; buildDrawer(); buildCtx(); }
     draw();
     for (const f of [...refs.drawer, ...refs.ctx, ...refs.pop]) f();
@@ -60,25 +62,59 @@ function refresh(full) {
     clearTimeout(saveT); saveT = setTimeout(() => { store('slate:current', { ...R, photos: [] }); queueCompare(); }, 300);
   });
 }
+// the size being edited; every chosen size draws from the same recipe
+const activeSize = () => sizeOf(R.sizes.includes(size) ? size : (size = R.sizes[0]), R.customSize);
+function applySize() {
+  const s = activeSize(), k = s.id + s.w + 'x' + s.h; setSize(s.w, s.h);
+  if (k === sizeKey) return; sizeKey = k;
+  cv.width = Math.round(W); cv.height = Math.round(H);
+  $('board').style.setProperty('--ar', s.w / s.h); $('size').textContent = `${s.name}, ${s.w} × ${s.h}`;
+}
+// run fn at another size, then go back to the active one
+function withSize(s, fn) { try { return fn(setSize(s.w, s.h)); } finally { applySize(); } }
 function draw() {
+  applySize();
   render(ctx, preview || R, assets);
   drawBars(); drawSel();
   const b = $('board'); b.classList.toggle('preview', view > 0); b.classList.toggle('col', view === 2); b.classList.toggle('light', !!themeOf(R).light);
   $('ctx').hidden = view > 0; if (view) $('pop').hidden = true;
   if (view) { $('hdr').style.backgroundImage = `url(${cv.toDataURL('image/jpeg', .85)})`; $('htitle').textContent = R.title; $('hcat').textContent = R.cat || 'Field notes'; }
   $('fav').classList.toggle('on', looks.some(l => l.key === lookKey()));
+  $('board').hidden = view === 3; $('sizesv').hidden = view !== 3; if (view === 3) drawSizes();
+}
+function drawSizes() {
+  const box = $('sizesv'), k = JSON.stringify([R.sizes, R.customSize, size]);
+  if (box.dataset.k !== k) {
+    box.dataset.k = k; box.innerHTML = '';
+    for (const id of R.sizes) {
+      const s = sizeOf(id, R.customSize), h = 220, w = Math.round(h * s.w / s.h);
+      const b = el(`<button class="szc${id === size ? ' on' : ''}" title="Edit at this size"><canvas width="${Math.min(w, 480)}" height="${Math.round(Math.min(w, 480) * s.h / s.w)}"></canvas><span>${esc(s.name)}</span><small class="mono">${s.w} × ${s.h}</small><small class="warn" hidden>Photo too small</small></button>`);
+      b.onclick = () => { size = id; view = 0; document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x.dataset.v === '0')); refresh(true); };
+      box.append(b);
+    }
+  }
+  [...box.children].forEach((b, i) => {
+    const s = sizeOf(R.sizes[i], R.customSize);
+    thumb(b.firstChild, () => lite(R), s);
+    // photos stay pixels: warn when one is smaller than the area it fills at this size
+    b.querySelector('.warn').hidden = !withSize(s, k => R.photos.some(p => p.on && assets[p.id] && assets[p.id].width < photoBox(p).w * k));
+  });
 }
 
 // thumbnails render a frame at a time so the page never stalls
 const thumbQ = [];
-function thumb(canvas, recipe) { thumbQ.push([canvas, recipe]); if (thumbQ.length === 1) requestAnimationFrame(runThumbs); }
+function thumb(canvas, recipe, s) { if (thumbQ.some(q => q[0] === canvas)) return; thumbQ.push([canvas, recipe, s]); if (thumbQ.length === 1) requestAnimationFrame(runThumbs); }
 function runThumbs() {
   const t0 = performance.now();
-  while (thumbQ.length && performance.now() - t0 < 12) { const [c, r] = thumbQ.shift(); if (c.isConnected) render(c.getContext('2d'), typeof r === 'function' ? r() : r, assets, { scale: c.width / W, thumb: true }); }
+  while (thumbQ.length && performance.now() - t0 < 12) {
+    const [c, r, s] = thumbQ.shift(); if (!c.isConnected) continue;
+    const go = k => render(c.getContext('2d'), typeof r === 'function' ? r() : r, assets, { scale: k, thumb: true });
+    if (s) withSize(s, k => go(c.width / s.w * k)); else go(c.width / W);
+  }
   if (thumbQ.length) requestAnimationFrame(runThumbs);
 }
 function card(recipe, label, small, { w = 300, onPick, hover = true } = {}) {
-  const b = el(`<button class="card"><canvas width="${w}" height="${Math.round(w * .525)}"></canvas><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ''}</button>`);
+  const b = el(`<button class="card"><canvas width="${w}" height="${Math.round(w * H / W)}"></canvas><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ''}</button>`);
   thumb(b.firstChild, recipe);
   if (hover) { b.onmouseenter = () => { preview = typeof recipe === 'function' ? recipe() : recipe; draw(); }; b.onmouseleave = () => { preview = null; draw(); }; }
   b.onclick = () => { preview = null; onPick(); };
@@ -181,7 +217,7 @@ function toggleFav() {
   const k = lookKey(), i = looks.findIndex(l => l.key === k);
   if (i >= 0) { looks.splice(i, 1); toast('Removed from My looks'); }
   else {
-    const c = new OffscreenCanvas(300, 158); render(c.getContext('2d'), lite(R), assets, { scale: .25, thumb: true });
+    const c = new OffscreenCanvas(300, 158); withSize(SIZES[DEFAULT_SIZE], () => render(c.getContext('2d'), lite(R), assets, { scale: .25, thumb: true }));
     c.convertToBlob({ type: 'image/jpeg', quality: .8 }).then(b => { const fr = new FileReader(); fr.onload = () => { looks.unshift({ key: k, img: fr.result, name: STYLE_NAMES[R.art.style] + ', ' + THEMES[R.theme].name }); looks = looks.slice(0, 60); store('slate:looks', looks); refresh(true); }; fr.readAsDataURL(b); });
     toast('Saved to My looks');
   }
@@ -202,6 +238,37 @@ const head = (box, t, sub) => { box.append(el(`<h3>${t}</h3>`)); if (sub) box.ap
 const h4 = (box, t, s) => box.append(el(`<h4>${t}${s ? `<span>${s}</span>` : ''}</h4>`));
 
 const PANELS = {
+  make(box) {
+    head(box, 'What are you making?', 'Pick one or more. Every size is drawn from this one design');
+    const setSizes = (list, label) => { commit(label); const order = [...Object.keys(SIZES), 'custom']; R.sizes = list.length ? list.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : [DEFAULT_SIZE]; refresh(true); };
+    const chips = el('<div class="chips"></div>');
+    for (const u of USES) {
+      const ids = u.sizes.map(([k]) => u.id + '-' + k), on = ids.every(i => R.sizes.includes(i));
+      const b = el(`<button class="chip${on ? ' on' : ''}">${u.name}</button>`);
+      b.onclick = () => setSizes(on ? R.sizes.filter(i => !ids.includes(i)) : [...R.sizes, ...ids.filter(i => !R.sizes.includes(i))], (on ? 'Removed ' : 'Added ') + u.name.toLowerCase());
+      chips.append(b);
+    }
+    box.append(chips);
+    for (const u of USES) {
+      if (!u.sizes.some(([k]) => R.sizes.includes(u.id + '-' + k))) continue;
+      h4(box, u.name);
+      for (const [k, name, w, h] of u.sizes) {
+        const id = u.id + '-' + k, f = el(`<div class="tg"><span>${name} <small class="mono">${w} × ${h}</small></span><button class="sw2${R.sizes.includes(id) ? ' on' : ''}" aria-label="${name}"></button></div>`);
+        f.lastChild.onclick = () => setSizes(R.sizes.includes(id) ? R.sizes.filter(i => i !== id) : [...R.sizes, id], 'Changed sizes');
+        box.append(f);
+      }
+    }
+    h4(box, 'Custom');
+    const c = el('<div class="wh"><input class="txt" type="number" min="64" max="8000" placeholder="Width" aria-label="Width"><span>×</span><input class="txt" type="number" min="64" max="8000" placeholder="Height" aria-label="Height"><button class="btn">Use</button></div>'), [cw, ch] = c.querySelectorAll('input');
+    if (R.customSize) [cw.value, ch.value] = R.customSize;
+    c.querySelector('button').onclick = () => {
+      const w = Math.round(+cw.value), h = Math.round(+ch.value);
+      if (!(w >= 64 && h >= 64 && w <= 8000 && h <= 8000)) { toast('Width and height from 64 to 8000'); return; }
+      commit('Set custom size'); R.customSize = [w, h]; if (!R.sizes.includes('custom')) R.sizes.push('custom'); size = 'custom'; refresh(true);
+    };
+    box.append(c);
+    if (R.sizes.length > 1) { const v = el(`<button class="btn">See all ${R.sizes.length} sizes</button>`); v.onclick = () => $('views').querySelector('[data-v="3"]').click(); box.append(v); }
+  },
   ideas(box) {
     head(box, 'Ideas', 'Type a title, pick a mood, get a good start');
     const ask = el(`<div class="ask"><textarea id="q" spellcheck="false" aria-label="Post title"></textarea><input id="qcat" placeholder="Category, for example Cryptography" aria-label="Category"><input id="qnote" placeholder="Note for AI, for example calm and minimal" aria-label="Note for AI"><div class="row"><span class="sp"></span><button class="ai" id="aiBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Ask AI</button><button class="go" id="goBtn">Suggest</button></div></div>`);
@@ -535,7 +602,7 @@ const CMP = ['contours', 'fan', 'ribbon', 'waves', 'ring', 'band', 'bars', 'burs
 let cmpKey = '';
 function queueCompare() {
   if ($('compare').classList.contains('closed')) return;
-  const k = JSON.stringify({ ...R, art: { ...R.art, style: 0 }, photos: R.photos.length });
+  const k = JSON.stringify({ ...R, art: { ...R.art, style: 0 }, photos: R.photos.length, size: sizeKey });
   if (k === cmpKey) { [...$('strip').children].forEach(b => b.classList.toggle('on', b.dataset.s === R.art.style)); return; }
   cmpKey = k; const s = $('strip'); s.innerHTML = '';
   for (const st of CMP) {
@@ -550,7 +617,7 @@ if (load('slate:cmp', false)) $('compare').classList.add('closed');
 $('title').oninput = e => { R.title = e.target.value; refresh(); };
 $('title').onfocus = () => commit('Changed title');
 $('undo').onclick = undo; $('redo').onclick = redo; $('fav').onclick = toggleFav;
-$('views').onclick = e => { const v = e.target.closest('button')?.dataset.v; if (v == null) return; view = +v; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); refresh(); };
+$('views').onclick = e => { const v = e.target.closest('button')?.dataset.v; if (v == null) return; view = +v; delete $('sizesv').dataset.k; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); refresh(); };
 function menu(id, anchor, items) {
   const m = $(id); closeMenus(); m.innerHTML = '';
   for (const it of items) { if (it === '-') { m.append(el('<hr>')); continue; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
@@ -564,8 +631,9 @@ $('histBtn').onclick = e => {
 };
 $('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, [
   { label: siteDir ? 'Save into ' + siteDir.name : 'Save into my site', small: siteDir ? 'public/images' : 'pick folder once', fn: saveToSite },
-  { label: 'Download JPG', small: '1200 × 630', fn: () => download('jpg', 1) },
-  { label: 'Download PNG, sharp', small: '2400 × 1260', fn: () => download('png', 2) },
+  { label: 'Download JPG', small: `${activeSize().w} × ${activeSize().h}`, fn: () => download('jpg', 1) },
+  { label: 'Download PNG, sharp', small: `${activeSize().w * 2} × ${activeSize().h * 2}`, fn: () => download('png', 2) },
+  ...(R.sizes.length > 1 ? [{ label: 'Download all sizes', small: R.sizes.length + ' JPG', fn: downloadAll }] : []),
   '-',
   { label: 'Copy front matter', small: 'ogImage', fn: () => copy(frontMatter(), 'Front matter copied') },
   { label: 'Copy link to this cover', fn: () => copy(shareLink(), 'Link copied') },
@@ -575,12 +643,19 @@ $('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, [
 
 /* ---------- saving ---------- */
 const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover';
-const fileName = fmt => slug() + (fmt === 'jpg' ? '.og.jpg' : '.png');
+// the share image keeps its old names so the site's front matter still matches
+const fileName = (fmt, s = SIZES[DEFAULT_SIZE]) => s.id === DEFAULT_SIZE ? slug() + (fmt === 'jpg' ? '.og.jpg' : '.png') : `${slug()}-${s.id.split('-').pop()}-${s.w}x${s.h}.${fmt}`;
 const altText = () => `Abstract ${STYLE_NAMES[R.art.style].toLowerCase()} lines in ${THEMES[R.theme].name.toLowerCase()} colours${R.symbol.on && R.symbol.icon !== 'none' ? ' with a ' + R.symbol.icon + ' symbol' : ''}`;
 const frontMatter = () => `ogImage: /images/${fileName('jpg')}\nogImageAlt: "${altText()}"`;
 const shareLink = () => location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify({ ...R, photos: [] }))));
-async function blobOf(fmt, scale) { const c = new OffscreenCanvas(W * scale, H * scale); render(c.getContext('2d'), R, assets, { scale }); return c.convertToBlob({ type: fmt === 'jpg' ? 'image/jpeg' : 'image/png', quality: .9 }); }
-async function download(fmt, scale) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blobOf(fmt, scale)); a.download = fileName(fmt); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + a.download); }
+async function blobOf(fmt, scale, s = activeSize()) {
+  const c = new OffscreenCanvas(Math.round(s.w * scale), Math.round(s.h * scale));
+  withSize(s, k => render(c.getContext('2d'), R, assets, { scale: k * scale }));
+  return c.convertToBlob({ type: fmt === 'jpg' ? 'image/jpeg' : 'image/png', quality: .9 });
+}
+async function download(fmt, scale, s = activeSize()) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blobOf(fmt, scale, s)); a.download = fileName(fmt, s); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + a.download); }
+// shortcut: one download per size (Chrome asks once to allow several), ZIP comes with the export step
+async function downloadAll() { for (const id of R.sizes) await download('jpg', 1, sizeOf(id, R.customSize)); }
 async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); } catch { prompt('Copy this', text); } }
 async function pasteRecipe() {
   let t; try { t = await navigator.clipboard.readText(); } catch { t = prompt('Paste a recipe'); }
@@ -598,9 +673,10 @@ async function saveToSite() {
   if ((await siteDir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await siteDir.requestPermission({ mode: 'readwrite' })) !== 'granted') { toast('Slate needs permission to write there'); return; }
   let dir = siteDir;
   try { dir = await (await siteDir.getDirectoryHandle('public')).getDirectoryHandle('images', { create: true }); } catch { /* not a site repo: save at the top of the folder */ }
-  const fh = await dir.getFileHandle(fileName('jpg'), { create: true }), w = await fh.createWritable();
-  await w.write(await blobOf('jpg', 1)); await w.close();
-  copy(frontMatter(), `Saved ${fileName('jpg')}. Front matter copied`);
+  // the share image always goes in for ogImage, plus every chosen size
+  const list = [...new Set([DEFAULT_SIZE, ...R.sizes])].map(id => sizeOf(id, R.customSize));
+  for (const s of list) { const fh = await dir.getFileHandle(fileName('jpg', s), { create: true }), w = await fh.createWritable(); await w.write(await blobOf('jpg', 1, s)); await w.close(); }
+  copy(frontMatter(), `Saved ${list.length > 1 ? list.length + ' sizes' : fileName('jpg')}. Front matter copied`);
 }
 
 /* ---------- keyboard ---------- */
@@ -644,7 +720,7 @@ window.slate = {
   shuffle: kind => { shuffle(kind || 'A'); return window.slate.get(); },
   ideas: (title, m = []) => ideas(title || R.title, m).map(fromIdea),
   snapshot: async (scale = .5) => { const b = await blobOf('jpg', scale); return new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); },
-  options: () => ({ styles: STYLE_GROUPS, themes: Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, t.name])), icons: Object.keys(ICONS), effects: ['none', ...FX], photoEffects: TREATMENTS, fonts: Object.keys(FONTS), blends: BLENDS.map(b => b[0]) }),
+  options: () => ({ sizes: Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, `${s.name} ${s.w}x${s.h}`])), styles: STYLE_GROUPS, themes: Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, t.name])), icons: Object.keys(ICONS), effects: ['none', ...FX], photoEffects: TREATMENTS, fonts: Object.keys(FONTS), blends: BLENDS.map(b => b[0]) }),
   frontMatter, altText, shareLink,
   setBridge(state) { bridge.state = state; $('live').hidden = state !== 'on'; if (panel === 'settings') refresh(true); },
 };
