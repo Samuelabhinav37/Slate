@@ -1,6 +1,13 @@
 // Cover engine: draws a cover from a recipe. No DOM, no dependencies.
 // render(ctx, recipe, assets, {scale, thumb}) — ctx is any 2D context sized W*scale x H*scale.
-export const W = 1200, H = 630;
+import { drawDecor, drawDetails, drawLayout, drawTexture, drawStickers } from './layers.js';
+import { applyGL } from './gl.js';
+export const BASE = 630;
+export let W = 1200, H = BASE;
+// Draw at any shape. The design space keeps its short side at BASE, so symbol, text and line weight
+// are measured from the shorter side and look the same at 2400 × 1000 and 1080 × 1350.
+// Returns the pixel scale: render with scale = setSize(w, h) for a w × h image.
+export function setSize(w, h) { const k = Math.min(w, h) / BASE; W = w / k; H = h / k; return k; }
 
 /* ---------- themes: bg, bg2 (field gradient), line (art), acc (highlight), ink (text) ---------- */
 export const THEME_GROUPS = {
@@ -93,7 +100,7 @@ export const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g}
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 function layer(scale) { const c = new OffscreenCanvas(Math.ceil(W * scale), Math.ceil(H * scale)); const x = c.getContext('2d', { willReadFrequently: true }); x.scale(scale, scale); return [c, x]; }
-export function focus(A) { return { x: A.side === 'left' ? W * .3 : A.side === 'right' ? W * .7 : W * .5, y: H * .5 }; }
+export function focus(A) { return { x: A.side === 'left' ? W * .3 : A.side === 'right' ? W * .7 : W * .5, y: A.side === 'top' ? H * .32 : A.side === 'bottom' ? H * .68 : H * .5 }; }
 
 /* ---------- art styles: draw(c, r, A, t) in 1200x630 space ---------- */
 export const STYLE_GROUPS = {
@@ -102,13 +109,55 @@ export const STYLE_GROUPS = {
   Patterns: ['burst', 'warp', 'pattern', 'grid', 'dots', 'isometric'],
   Networks: ['constellation', 'circuit', 'terrain'],
   Gradients: ['bars', 'mesh', 'plain'],
+  // candidates from the December research; keep or drop after trying them
+  New: ['truchet', 'voronoi', 'woodcut', 'halftone', 'dithergrad'],
 };
-export const STYLE_NAMES = { contours: 'Contours', fan: 'Fan', ribbon: 'Ribbon', waves: 'Waves', stripes: 'Stripes', spiral: 'Spiral', ring: 'Ring', orbit: 'Orbit', band: 'Band', blob: 'Blob', fluid: 'Fluid', concentric: 'Concentric', burst: 'Burst', warp: 'Warp', pattern: 'Pattern', grid: 'Grid', dots: 'Dots', isometric: 'Isometric', constellation: 'Constellation', circuit: 'Circuit', terrain: 'Terrain', mesh: 'Mesh', plain: 'Plain', bars: 'Bars' };
+export const STYLE_NAMES = { contours: 'Contours', fan: 'Fan', ribbon: 'Ribbon', waves: 'Waves', stripes: 'Stripes', spiral: 'Spiral', ring: 'Ring', orbit: 'Orbit', band: 'Band', blob: 'Blob', fluid: 'Fluid', concentric: 'Concentric', burst: 'Burst', warp: 'Warp', pattern: 'Pattern', grid: 'Grid', dots: 'Dots', isometric: 'Isometric', constellation: 'Constellation', circuit: 'Circuit', terrain: 'Terrain', mesh: 'Mesh', plain: 'Plain', bars: 'Bars', truchet: 'Truchet', voronoi: 'Cells', woodcut: 'Woodcut', halftone: 'Halftone field', dithergrad: 'Dither gradient' };
 
 const lw = (A, a, b) => lerp(a, b, A.weight);
 const cnt = (A, a, b) => Math.round(lerp(a, b, A.density));
 
 export const STYLES = {
+  // quarter-circle tiles that read as one network; brighter near the focus
+  truchet(c, r, A, t) {
+    const s = lerp(90, 28, A.density), f = focus(A), reach = Math.hypot(W, H) * .6; c.lineCap = 'round';
+    for (let y = 0; y < H + s; y += s) for (let x = 0; x < W + s; x += s) {
+      const d = Math.hypot(x - f.x, y - f.y) / reach; c.strokeStyle = rgba(d < .2 ? t.acc : t.line, clamp(1 - d) * .9); c.lineWidth = lerp(1, 5, A.weight);
+      c.beginPath(); if (r() < .5) { c.arc(x, y, s / 2, 0, Math.PI / 2); c.moveTo(x + s / 2, y + s); c.arc(x + s, y + s, s / 2, Math.PI, Math.PI * 1.5); }
+      else { c.arc(x + s, y, s / 2, Math.PI / 2, Math.PI); c.moveTo(x + s / 2, y); c.arc(x, y + s, s / 2, -Math.PI / 2, 0); } c.stroke();
+    }
+  },
+  // Voronoi cells: each pixel block takes its nearest seed, edges drawn where the nearest seed changes
+  voronoi(c, r, A, t) {
+    const n = cnt(A, 14, 70), f = focus(A), pts = [...Array(n)].map(() => { const a = r() * 6.28, d = r() ** .7 * Math.max(W, H) * .7; return [f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * .7]; });
+    const g = 6, near = (x, y) => { let b = 0, bd = Infinity; pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
+    c.fillStyle = rgba(t.line, .8);
+    for (let y = 0; y < H; y += g) for (let x = 0; x < W; x += g) { const k = near(x, y); if (near(x + g, y) !== k || near(x, y + g) !== k) { const d = Math.hypot(x - f.x, y - f.y) / W; c.globalAlpha = clamp(1.1 - d * 1.4); c.fillRect(x, y, lerp(1, 3, A.weight), lerp(1, 3, A.weight)); } }
+    c.globalAlpha = 1; c.fillStyle = t.acc; for (const [x, y] of pts.slice(0, 6)) { c.beginPath(); c.arc(x, y, 2.5, 0, 7); c.fill(); }
+  },
+  // woodcut: parallel lines that swell and thin over a hidden shape, like an engraving
+  woodcut(c, r, A, t) {
+    const gap = lerp(16, 6, A.density), f = focus(A), R0 = Math.min(W, H) * lerp(.25, .42, r());
+    for (let y = -gap; y < H + gap; y += gap) {
+      c.beginPath();
+      for (let x = 0; x <= W; x += 4) { const d = Math.hypot(x - f.x, (y - f.y) * 1.2) / R0, bulge = d < 1 ? Math.cos(d * Math.PI / 2) : 0, yy = y + Math.sin(x * .01 + y * .05) * 2 - bulge * gap * 4.5; x ? c.lineTo(x, yy) : c.moveTo(x, yy); }
+      c.strokeStyle = rgba(t.line, .8); c.lineWidth = lerp(.6, 2.2, A.weight); c.stroke();
+    }
+  },
+  // halftone dots that grow along a curve
+  halftone(c, r, A, t) {
+    const gap = lerp(26, 10, A.density), ph = r() * 6, amp = H * lerp(.15, .3, r()), mid = H * .5;
+    for (let y = gap / 2; y < H; y += gap) for (let x = gap / 2; x < W; x += gap) {
+      const cy = mid + Math.sin(x / W * Math.PI * 2 + ph) * amp, d = Math.abs(y - cy) / (H * .45), s = (1 - d) * gap * lerp(.3, .6, A.weight);
+      if (s > .3) { c.beginPath(); c.arc(x, y, s, 0, 7); c.fillStyle = rgba(d < .12 ? t.acc : t.line, .9); c.fill(); }
+    }
+  },
+  // a gradient built from ordered dither dots instead of smooth colour
+  dithergrad(c, r, A, t) {
+    const px = Math.round(lerp(8, 3, A.density)), f = focus(A), B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], reach = Math.hypot(W, H) * lerp(.4, .7, A.weight);
+    c.fillStyle = t.line;
+    for (let y = 0, j = 0; y < H; y += px, j++) for (let x = 0, i = 0; x < W; x += px, i++) { const v = 1 - Math.hypot(x - f.x, y - f.y) / reach; if (v > (B[(j % 4) * 4 + (i % 4)] + .5) / 16) c.fillRect(x, y, px - 1, px - 1); }
+  },
   contours(c, r, A, t) {
     const n = cnt(A, 10, 46), ph = [r() * 6, r() * 6, r() * 6], amp = lerp(18, 60, r());
     for (let i = 0; i < n; i++) {
@@ -367,13 +416,16 @@ const cache = new Map();
 // returns a canvas of the photo at size w x h, treated
 export function treated(bmp, P, t, w, h) {
   w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h));
-  const key = [P.id, P.treat, P.amount, P.contrast, P.bright, P.invert, t.bg, t.line, t.acc, w, h].join('|');
+  const key = [P.id, P.treat, P.amount, P.contrast, P.bright, P.invert, P.flip, P.sat, P.bw, P.cz, P.cx, P.cy, t.bg, t.line, t.acc, w, h].join('|');
   if (!P.nocache && cache.has(key)) return cache.get(key);
   if (cache.size > 40) cache.delete(cache.keys().next().value);
   const cv = new OffscreenCanvas(w, h), x = cv.getContext('2d', { willReadFrequently: true });
-  const k = Math.max(w / bmp.width, h / bmp.height), dw = bmp.width * k, dh = bmp.height * k;
-  if (P.treat === 'soft') x.filter = `blur(${lerp(2, 30, P.amount)}px)`;
-  x.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh); x.filter = 'none';
+  // crop: zoom in (cz) and slide the photo inside its frame (cx, cy from -1 to 1)
+  const k = Math.max(w / bmp.width, h / bmp.height) * (P.cz || 1), dw = bmp.width * k, dh = bmp.height * k;
+  const f = []; if (P.treat === 'soft') f.push(`blur(${lerp(2, 30, P.amount)}px)`); if (P.sat) f.push(`saturate(${1 + P.sat})`); if (P.bw) f.push('grayscale(1)');
+  x.filter = f.join(' ') || 'none';
+  if (P.flip) { x.translate(w, 0); x.scale(-1, 1); }
+  x.drawImage(bmp, (w - dw) / 2 + (P.cx || 0) * (w - dw) / 2, (h - dh) / 2 + (P.cy || 0) * (h - dh) / 2, dw, dh); x.filter = 'none'; x.setTransform(1, 0, 0, 1, 0, 0);
   if (P.treat === 'original' && !P.contrast && !P.bright && !P.invert) { cache.set(key, cv); return cv; }
   const im = x.getImageData(0, 0, w, h), d = im.data, N = w * h;
   // luminance with auto levels, contrast and brightness
@@ -455,15 +507,15 @@ export function treated(bmp, P, t, w, h) {
   return cv;
 }
 
-function maskPath(c, m, x, y, w, h) {
+function maskPath(c, m, x, y, w, h, rad = .12) {
   c.beginPath();
   if (m === 'circle') c.ellipse(x + w / 2, y + h / 2, Math.min(w, h) / 2, Math.min(w, h) / 2, 0, 0, 7);
-  else if (m === 'rounded') c.roundRect(x, y, w, h, Math.min(w, h) * .12);
+  else if (m === 'rounded') c.roundRect(x, y, w, h, Math.min(w, h) * rad);
   else if (m === 'arch') { c.moveTo(x, y + h); c.lineTo(x, y + w / 2); c.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); c.lineTo(x + w, y + h); c.closePath(); }
   else c.rect(x, y, w, h);
 }
 
-export function photoBox(P) { const w = W * P.scale, h = w * (P.aspect || .75); return { x: P.x * W - w / 2, y: P.y * H - h / 2, w, h }; }
+export function photoBox(P) { if (P.fill) return { x: 0, y: 0, w: W, h: H }; const w = W * P.scale, h = w * (P.aspect || .75); return { x: P.x * W - w / 2, y: P.y * H - h / 2, w, h }; }
 export function symbolBox(S) { const z = lerp(30, 220, S.size); return { x: S.x * W - z / 2, y: S.y * H - z / 2, w: z, h: z }; }
 
 /* text measured + wrapped; returns lines and box */
@@ -491,9 +543,11 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     ctx.fillRect(0, 0, W, H);
     if (B.glow > 0) { const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, W * .6); g.addColorStop(0, rgba(t.line, .3 * B.glow)); g.addColorStop(1, rgba(t.line, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
   } else { ctx.fillStyle = t.bg; ctx.fillRect(0, 0, W, H); }
+  drawTexture(ctx, R, 'under');
   // 2. art on its own layer, then faded on the empty side
+  let artLayer = null;
   if (Art.on && Art.style !== 'plain') {
-    const [cv, a] = layer(scale);
+    const [cv, a] = layer(scale); artLayer = cv;
     // grow just enough while panned so the edge of the art never shows
     const px = Art.panX || 0, py = Art.panY || 0, grow = 1 + 2 * Math.max(Math.abs(px), Math.abs(py));
     a.save(); a.translate(W / 2 + px * W, H / 2 + py * H); a.rotate(Art.rotate * Math.PI / 180); a.scale(Art.zoom * grow, Art.zoom * grow); a.translate(-W / 2, -H / 2);
@@ -502,11 +556,12 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
       a.globalCompositeOperation = 'destination-in';
       let m;
       if (Art.side === 'center') { m = a.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W * lerp(.95, .4, Art.empty)); m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); }
-      else { const e = Art.empty * .62, right = Art.side === 'right'; m = a.createLinearGradient(right ? 0 : W, 0, right ? W : 0, 0); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(Math.max(.01, e - .05), 'rgba(0,0,0,0)'); m.addColorStop(Math.min(.99, e + .22), '#000'); m.addColorStop(1, '#000'); }
+      else { const e = Art.empty * .62, far = Art.side === 'right' || Art.side === 'bottom', v = Art.side === 'top' || Art.side === 'bottom'; m = v ? a.createLinearGradient(0, far ? 0 : H, 0, far ? H : 0) : a.createLinearGradient(far ? 0 : W, 0, far ? W : 0, 0); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(Math.max(.01, e - .05), 'rgba(0,0,0,0)'); m.addColorStop(Math.min(.99, e + .22), '#000'); m.addColorStop(1, '#000'); }
       a.fillStyle = m; a.fillRect(0, 0, W, H); a.globalCompositeOperation = 'source-over';
     }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Art.opacity; ctx.globalCompositeOperation = Art.blend; ctx.drawImage(cv, 0, 0); ctx.restore();
   }
+  drawLayout(ctx, R, t, 'under');
   // 3. photos (up to 3)
   for (const P of R.photos) {
     const bmp = assets[P.id]; if (!P.on || !bmp) continue;
@@ -517,17 +572,29 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
       const [cv, a] = layer(scale); a.drawImage(img, 0, 0, bx.w, bx.h); a.globalCompositeOperation = 'destination-in';
       const g = a.createRadialGradient(bx.w / 2, bx.h / 2, Math.min(bx.w, bx.h) * .25, bx.w / 2, bx.h / 2, Math.max(bx.w, bx.h) * .6); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); a.fillStyle = g; a.fillRect(0, 0, bx.w, bx.h);
       ctx.drawImage(cv, 0, 0, cv.width / scale, cv.height / scale);
-    } else { maskPath(ctx, P.mask, 0, 0, bx.w, bx.h); ctx.clip(); ctx.drawImage(img, 0, 0, bx.w, bx.h); }
+    } else {
+      if (P.shadow) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 14; maskPath(ctx, P.mask, 0, 0, bx.w, bx.h, P.radius); ctx.fillStyle = '#000'; ctx.fill(); ctx.restore(); }
+      maskPath(ctx, P.mask, 0, 0, bx.w, bx.h, P.radius); ctx.clip(); ctx.drawImage(img, 0, 0, bx.w, bx.h);
+    }
     if (P.border) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; maskPath(ctx, P.mask === 'fade' ? 'rect' : P.mask, 0, 0, bx.w, bx.h); ctx.strokeStyle = rgba(t.ink, .5); ctx.lineWidth = 2; ctx.stroke(); }
     ctx.restore();
   }
+  drawLayout(ctx, R, t, 'over');
+  // decor reads where the lines are from a small copy of the art layer
+  if (R.decor?.on) {
+    let busy = () => false;
+    if (artLayer) { const sw = 160, sh = Math.max(1, Math.round(160 * H / W)), sm = new OffscreenCanvas(sw, sh), sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(artLayer, 0, 0, sw, sh); const d = sx.getImageData(0, 0, sw, sh).data; // thin lines are faint after shrinking, so look at the 5 x 5 cells around the point
+      busy = (x, y) => { const cx = Math.floor(x / W * sw), cy = Math.floor(y / H * sh); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = cx + i, Y = cy + j; if (X >= 0 && Y >= 0 && X < sw && Y < sh && d[(Y * sw + X) * 4 + 3] > 18) return true; } return false; }; }
+    drawDecor(ctx, R, t, busy);
+  }
+  drawDetails(ctx, R, t, 'under');
   // 4. symbol
   const S = R.symbol;
   if (S.on && S.icon !== 'none') {
-    const bx = symbolBox(S);
-    ctx.save(); ctx.translate(bx.x, bx.y); ctx.scale(bx.w / 24, bx.w / 24);
+    const bx = symbolBox(S), vb = ICONS[S.icon] ? 24 : S.vb || 24;
+    ctx.save(); ctx.translate(bx.x, bx.y); ctx.scale(bx.w / vb, bx.w / vb);
     ctx.strokeStyle = t[S.color]; ctx.lineWidth = lerp(.8, 2.6, S.stroke); ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.shadowColor = t.line; ctx.shadowBlur = 20 * S.glow; ctx.stroke(new Path2D(ICONS[S.icon])); ctx.restore();
+    ctx.shadowColor = t.line; ctx.shadowBlur = 20 * S.glow; ctx.lineWidth *= vb / 24; ctx.stroke(new Path2D(ICONS[S.icon] ?? S.d ?? '')); ctx.restore();
   }
   // 5. text
   const T = R.text;
@@ -538,6 +605,9 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     L.lines.forEach((l, i) => { const lwid = ctx.measureText(l).width; const x = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - lwid : L.x + (L.w - lwid) / 2; ctx.fillText(l, x, L.y + i * L.lh + (L.lh - L.size) / 2); });
     ctx.restore();
   }
+  drawDetails(ctx, R, t, 'over');
+  drawTexture(ctx, R);
+  drawStickers(ctx, R, t);
   // 6. finish
   const F = R.finish;
   if (F.vignette > 0) { const g = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${.7 * F.vignette})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -556,6 +626,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     const out = treated(snap, { id: 'fx', treat: F.fx, amount: F.fxAmount, contrast: 0, bright: 0, invert: 0, nocache: true }, ft, cvs.width, cvs.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
+  if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); }
   if (!thumb && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
     let blot = 0;
@@ -570,7 +641,14 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
 /* ---------- a fresh recipe ---------- */
 export function defaultRecipe(title, cat) {
   return {
-    title, cat, series: '', seed: 1, theme: 'cobalt', custom: null,
+    title, cat, series: '', seed: 1, sizes: ['blog-share'], customSize: null, master: null, autoLayout: true, nudge: {},
+    decor: { on: false, kind: 'stars', where: 'empty', amount: .4, size: .4, sparkle: .4, glow: .4, color: 'ink', seed: 0 },
+    details: { items: [], label: '' },
+    layout: { kind: 'none', cols: .5, line: .3, fill: .5, quote: '', size: .5 },
+    texture: { kind: 'none', amount: .5, blend: 'multiply' },
+    stickers: [],
+    gl: { fx: 'none', amount: .5, time: 0 },
+    motion: { kind: 'none', speed: .5, secs: 6 }, theme: 'cobalt', custom: null,
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],

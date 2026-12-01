@@ -8,10 +8,13 @@
 <body>
 <nav class="rail" id="rail">
   <div class="logo" title="Slate"><img src="icon.svg" width="34" height="34" alt="Slate"></div>
-  <button data-p="ideas" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>Ideas</button>
+  <button data-p="make"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="6" width="11" height="12" rx="1.5"/><rect x="16" y="9" width="5" height="9" rx="1"/></svg>Make</button>
+  <button data-p="ideas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>Ideas</button>
   <button data-p="styles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 16c4-1 6-8 10-9s5 2 8 1M3 20c4-1 7-6 11-7s5 1 7 1"/></svg>Styles</button>
   <button data-p="colours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor"/></svg>Colours</button>
   <button data-p="photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m3.5 16 5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.5"/></svg>Photos</button>
+  <button data-p="elements"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6-4.5-4.1 6-.7z"/></svg>Elements</button>
+  <button data-p="layout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.5h17M9.5 9.5v11"/></svg>Layout</button>
   <button data-p="text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 6h14M12 6v13"/></svg>Text</button>
   <button data-p="effects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 14 10l6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>Effects</button>
   <button data-p="looks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>My looks</button>
@@ -28,7 +31,7 @@
   <button class="ib" id="redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   <button class="ib" id="histBtn" title="History"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button>
   <button class="ib" id="fav" title="Save to My looks (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button>
-  <div class="seg views" id="views"><button data-v="0" class="on">Cover</button><button data-v="1">Header</button><button data-v="2">Column</button></div>
+  <div class="seg views" id="views"><button data-v="0" class="on">Cover</button><button data-v="1">Header</button><button data-v="2">Column</button><button data-v="3">Sizes</button></div>
   <button class="pill pri" id="saveBtn">Save</button>
 </header>
 
@@ -48,7 +51,8 @@
     <div class="bar v r" id="bz"><div class="tk"></div><span class="cap" id="cz"></span><span class="hd" id="hz"></span></div>
     <div class="tip" id="tip" hidden>Drag to move the lines, scroll to zoom <button id="tipX" aria-label="Close tip">×</button></div>
   </div>
-  <div class="hint"><span><kbd>Drag</kbd> move</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Space</kbd> shuffle</span><span><kbd>C</kbd> colours</span><span><kbd>S</kbd> shapes</span><span class="dim" id="size">1200 × 630</span></div>
+  <div class="sizesv" id="sizesv" hidden></div>
+  <div class="hint"><span><kbd>Drag</kbd> move</span><span><kbd>Scroll</kbd> zoom</span><span><kbd>Space</kbd> shuffle</span><span><kbd>C</kbd> colours</span><span><kbd>S</kbd> shapes</span><span class="dim" id="size">1200 × 630</span><button class="linkb" id="resetSize" hidden>Reset to master</button></div>
   <section class="compare" id="compare">
     <button class="lbl" id="cmpT"><b>Compare styles</b><span id="cmpS">Same cover, different looks</span></button>
     <div class="strip" id="strip"></div>

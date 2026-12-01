@@ -8,12 +8,17 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 
 ## What is in it
 
+- **Make.** Pick what the cover is for (blog post, social, dev platforms, newsletter, video, store, print or a custom size). Every size is redrawn sharp from one design. Tall sizes turn the layout on their own, and you can nudge one size without touching the rest (*Reset to master* undoes it). The **Sizes** tab shows them all.
 - **Ideas.** Six starting covers from your title and moods, made offline. **Ask AI** gets six more from Claude (needs your own API key, see below).
-- **24 styles.** Lines, shapes, patterns, networks and gradient bars, each with live previews and a compare strip of 12 styles along the bottom.
+- **29 styles.** Lines, shapes, patterns, networks, gradient bars and five new ones to try (Truchet, cells, woodcut, halftone field, dither gradient), each with live previews and a compare strip of 12 styles along the bottom.
 - **26 colour themes.** Dark, warm, black and white and light, plus your own colours.
-- **Photos.** Up to 3 per cover, with 23 effects (duotone, dither, halftone, screenprint, crosshatch, VHS and more), shapes and blends.
+- **Photos.** Up to 3 per cover, pasted, dropped or found on Wikimedia Commons (open licences only, the credit goes into the front matter). 23 effects, plus adjust (brightness, contrast, saturation, black and white), crop and flip, fill the cover, shapes, corners, border, shadow and blends.
+- **Elements.** Stickers (stars, tape, clips, stamps, hand-drawn marks) with outline and shadow, scatter, Decor (stars and dust that fill the empty space), Details (ruler frame, crosshair, mono label, dot grid, magazine edges, up to 2), and icon search from Lucide and Tabler or your own SVG.
+- **Layout.** Crossword and scrapbook looks in one click, and textures drawn by Slate (paper, kraft, newsprint, riso, photocopy, folds, torn edge).
+- **Mood board.** Paste or drop any image on the Colours panel to take its colours. The image itself is never used.
 - **Text.** Optional, with 11 fonts.
-- **Effects.** One effect over the whole cover, plus grain, paper, grunge, vignette, scanlines and frames.
+- **Effects.** One effect over the whole cover, light and glass effects drawn with WebGL (bloom, chromatic edge, liquid, ribbed glass, light beams, grain blur, lens), grain, paper, grunge, vignette, scanlines and frames.
+- **Motion.** Drift, zoom, turn, twinkle or pulse as a seamless loop, downloaded as MP4 or WebM.
 - **Scale bars.** Bottom moves, left moves up and down, right sets zoom or size, for whatever is selected. Double-click a bar to reset it.
 - **My looks.** Save covers you like with the heart (F).
 - **History.** Undo, redo and a list of recent changes.
@@ -35,8 +40,9 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 
 ## Saving
 
-- **Save into my site** (Chrome or Edge): pick your site folder once. Slate writes `public/images/<post-slug>.og.jpg` and copies the front matter lines (`ogImage`, `ogImageAlt`).
-- **Download** a JPG (1200 × 630) or a sharp PNG (2400 × 1260).
+- **Save into my site** (Chrome or Edge): pick your site folder once. Slate writes `public/images/<post-slug>.og.jpg` plus every chosen size as JPG and WebP, and copies the front matter lines (`ogImage`, `ogImageAlt`).
+- **Download** JPG, PNG, WebP, PDF (one page per size, 300 dpi) or video, at 1x or 2x, for this size or all of them in one ZIP. **Download everything** adds the recipe, the `<picture>` code and photo credits to the ZIP.
+- **Copy picture code** gives a `<picture>` tag with the wide header for desktop and the 4:5 one for phones.
 - **Copy link** shares the exact cover as a URL. **Copy recipe** gives the JSON.
 
 ## Ask AI
@@ -67,7 +73,7 @@ It is plain HTML and JavaScript with no build step:
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. Tests for the offline ideas: `node ideas.test.mjs`.
+Then open http://localhost:8000. Tests: `node ideas.test.mjs` (offline ideas) and `node export.test.mjs` (ZIP and PDF writers).
 
 ## Fonts
 
