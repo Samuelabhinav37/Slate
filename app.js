@@ -2,6 +2,8 @@ import { W, H, setSize, THEME_GROUPS, THEMES, ICONS, FONTS, STYLE_GROUPS, STYLE_
 import { ideas, MOODS } from './ideas.js';
 import { USES, SIZES, DEFAULT_SIZE, sizeOf } from './sizes.js';
 import { DETAILS, DETAIL_PAIRS, TEXTURES, STICKERS, stickerBox, stickerPath, scatter } from './layers.js';
+import { zip, pdf, pictureSnippet, record, videoType } from './export.js';
+import { GL_FX, glAvailable } from './gl.js';
 import { svgToSymbol, searchIcons, loadIcon, searchPhotos, loadPhoto, moodFrom } from './services.js';
 import { askAI, getKey, setKey } from './ai.js';
 
@@ -43,7 +45,7 @@ function start() {
 }
 
 /* ---------- history ---------- */
-function commit(label) { past.push({ r: JSON.stringify(R), label }); if (past.length > 100) past.shift(); future.length = 0; }
+function commit(label) { if (playing) stopPlay(); past.push({ r: JSON.stringify(R), label }); if (past.length > 100) past.shift(); future.length = 0; }
 function undo() { const p = past.pop(); if (!p) return; future.push({ r: JSON.stringify(R), label: p.label }); R = JSON.parse(p.r); fixSel(); refresh(true); toast('Undid: ' + p.label); }
 function redo() { const f = future.pop(); if (!f) return; past.push({ r: JSON.stringify(R), label: f.label }); R = JSON.parse(f.r); fixSel(); refresh(true); toast('Redid: ' + f.label); }
 function fixSel() { if (!boxOf(sel) && sel !== 'art') sel = 'art'; }
@@ -521,6 +523,26 @@ const PANELS = {
     }
     box.append(g);
     if (R.finish.fx !== 'none') { field(box, 'Strength', 'finish.fxAmount'); field(box, 'Mix', 'finish.fxMix'); segc(box, 'Colour', 'finish.fxColor', [['theme', 'Theme'], ['mono', 'Black & white']]); }
+    h4(box, 'Light and glass', glAvailable() ? 'Drawn on the graphics card' : 'Needs WebGL2');
+    const gg = el('<div class="grid three"></div>');
+    for (const [k, name] of Object.entries(GL_FX)) {
+      const b = card(() => ({ ...lite(R), gl: { ...R.gl, fx: k } }), name, null, { w: 200, onPick: () => { commit('Changed light effect'); R.gl.fx = k; refresh(true); } });
+      refs.drawer.push(() => b.classList.toggle('on', R.gl.fx === k)); gg.append(b);
+    }
+    box.append(gg);
+    if (R.gl.fx !== 'none') field(box, 'Strength', 'gl.amount');
+    h4(box, 'Motion', 'A short loop for video posts');
+    segc(box, '', 'motion.kind', [['none', 'None'], ['drift', 'Drift'], ['zoom', 'Zoom'], ['turn', 'Turn'], ['twinkle', 'Twinkle'], ['pulse', 'Pulse']], refs.drawer, () => rebuild = true);
+    if (R.motion.kind !== 'none') {
+      field(box, 'Speed', 'motion.speed');
+      segc(box, 'Length', 'motion.secs', [['4', '4 s'], ['6', '6 s'], ['10', '10 s']]);
+      const row = el('<div class="row2"><button class="btn"></button><button class="btn">Download video</button></div>'), pb = row.firstChild;
+      refs.drawer.push(() => pb.textContent = playing ? 'Stop' : 'Play');
+      pb.onclick = () => playing ? stopPlay() : play();
+      row.lastChild.onclick = e => downloadVideo(e.currentTarget);
+      box.append(row);
+      if (!videoType()) box.append(el('<p class="note">This browser cannot record video</p>'));
+    }
     h4(box, 'Finish');
     field(box, 'Grain', 'finish.grain'); field(box, 'Paper', 'finish.paper'); field(box, 'Grunge', 'finish.grunge');
     field(box, 'Vignette', 'finish.vignette'); field(box, 'Scanlines', 'finish.scan');
@@ -785,9 +807,13 @@ $('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, [
   { label: siteDir ? 'Save into ' + siteDir.name : 'Save into my site', small: siteDir ? 'public/images' : 'pick folder once', fn: saveToSite },
   { label: 'Download JPG', small: `${activeSize().w} × ${activeSize().h}`, fn: () => download('jpg', 1) },
   { label: 'Download PNG, sharp', small: `${activeSize().w * 2} × ${activeSize().h * 2}`, fn: () => download('png', 2) },
-  ...(R.sizes.length > 1 ? [{ label: 'Download all sizes', small: R.sizes.length + ' JPG', fn: downloadAll }] : []),
+  { label: 'Download WebP', small: 'smaller file', fn: () => download('webp', 1) },
+  { label: 'Download ZIP', small: R.sizes.length + (R.sizes.length > 1 ? ' sizes' : ' size') + ', JPG and WebP', fn: downloadZip },
+  { label: 'Download PDF', small: R.sizes.length > 1 ? 'one page per size' : '300 dpi', fn: downloadPdf },
+  ...(R.motion.kind !== 'none' ? [{ label: 'Download video', small: (videoType() || '').includes('mp4') ? 'MP4' : 'WebM', fn: () => downloadVideo() }] : []),
   '-',
   { label: 'Copy front matter', small: 'ogImage', fn: () => copy(frontMatter(), 'Front matter copied') },
+  ...(R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile') ? [{ label: 'Copy picture code', small: 'header for phones and desktop', fn: () => copy(picture(), 'Picture code copied') }] : []),
   { label: 'Copy link to this cover', fn: () => copy(shareLink(), 'Link copied') },
   { label: 'Copy recipe', small: 'JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Recipe copied') },
   { label: 'Paste recipe', fn: pasteRecipe },
@@ -796,7 +822,7 @@ $('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, [
 /* ---------- saving ---------- */
 const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover';
 // the share image keeps its old names so the site's front matter still matches
-const fileName = (fmt, s = SIZES[DEFAULT_SIZE]) => s.id === DEFAULT_SIZE ? slug() + (fmt === 'jpg' ? '.og.jpg' : '.png') : `${slug()}-${s.id.split('-').pop()}-${s.w}x${s.h}.${fmt}`;
+const fileName = (fmt, s = SIZES[DEFAULT_SIZE]) => s.id === DEFAULT_SIZE && fmt !== 'webp' ? slug() + (fmt === 'jpg' ? '.og.jpg' : '.png') : `${slug()}-${s.id.split('-').pop()}-${s.w}x${s.h}.${fmt}`;
 const altText = () => `Abstract ${STYLE_NAMES[R.art.style].toLowerCase()} lines in ${THEMES[R.theme].name.toLowerCase()} colours${R.symbol.on && R.symbol.icon !== 'none' ? ' with a ' + R.symbol.icon + ' symbol' : ''}`;
 const credits = () => R.photos.filter(p => p.on && p.credit).map(p => p.credit);
 const frontMatter = () => `ogImage: /images/${fileName('jpg')}\nogImageAlt: "${altText()}"` + (credits().length ? `\n# Photo: ${credits().join(', ')}` : '');
@@ -804,11 +830,52 @@ const shareLink = () => location.origin + location.pathname + '#r=' + btoa(unesc
 async function blobOf(fmt, scale, s = activeSize()) {
   const c = new OffscreenCanvas(Math.round(s.w * scale), Math.round(s.h * scale));
   withSize(s, k => render(c.getContext('2d'), effective(R, s.id), assets, { scale: k * scale }));
-  return c.convertToBlob({ type: fmt === 'jpg' ? 'image/jpeg' : 'image/png', quality: .9 });
+  return c.convertToBlob({ type: mime(fmt), quality: .9 });
 }
-async function download(fmt, scale, s = activeSize()) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blobOf(fmt, scale, s)); a.download = fileName(fmt, s); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + a.download); }
-// shortcut: one download per size (Chrome asks once to allow several), ZIP comes with the export step
-async function downloadAll() { for (const id of R.sizes) await download('jpg', 1, sizeOf(id, R.customSize)); }
+async function download(fmt, scale, s = activeSize()) { save(await blobOf(fmt, scale, s), fileName(fmt, s)); }
+const mime = fmt => ({ jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[fmt]);
+const bytes = async b => new Uint8Array(await b.arrayBuffer());
+const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + name); };
+const picture = () => { const f = id => { const s = sizeOf(id); return { jpg: '/images/' + fileName('jpg', s), webp: '/images/' + fileName('webp', s), w: s.w, h: s.h }; }; return pictureSnippet(f('blog-header'), f('blog-mobile'), altText()); };
+async function downloadZip() {
+  toast('Making the ZIP'); const files = [];
+  for (const id of R.sizes) { const s = sizeOf(id, R.customSize); for (const fmt of ['jpg', 'webp']) files.push({ name: fileName(fmt, s), data: await bytes(await blobOf(fmt, 1, s)) }); }
+  files.push({ name: slug() + '.recipe.json', data: JSON.stringify({ ...R, photos: R.photos.map(({ id, ...p }) => p) }, null, 1) });
+  if (R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile')) files.push({ name: 'picture.html', data: picture() });
+  if (credits().length) files.push({ name: 'credits.txt', data: credits().join('\n') });
+  save(zip(files), slug() + '-covers.zip');
+}
+async function downloadPdf() {
+  toast('Making the PDF'); const pages = [];
+  for (const id of R.sizes) { const s = sizeOf(id, R.customSize); pages.push({ jpeg: await bytes(await blobOf('jpg', 1, s)), w: s.w, h: s.h }); }
+  save(pdf(pages), slug() + '.pdf');
+}
+
+/* ---------- moving covers ---------- */
+// frame t in [0, 1) of a loop: every change is a sine so the end meets the start
+function animFrame(r, t) {
+  const m = r.motion, a = clone(r), k = .4 + m.speed * 1.2, s = Math.sin(t * Math.PI * 2), c = Math.cos(t * Math.PI * 2);
+  if (m.kind === 'drift') { a.art.panX += .04 * k * s; a.art.panY += .025 * k * c; }
+  else if (m.kind === 'zoom') a.art.zoom *= 1 + .08 * k * (1 - c) / 2;
+  else if (m.kind === 'turn') a.art.rotate += 5 * k * s;
+  else if (m.kind === 'twinkle') { a.decor.on = true; a.decor.phase = t * Math.max(1, Math.round(k * 2)); }
+  else if (m.kind === 'pulse') { a.symbol.glow = Math.min(1, r.symbol.glow * (.5 + .5 * (1 - c) / 2) + .3 * (1 - c) / 2); a.bg.glow = r.bg.glow * (.75 + .25 * s); }
+  a.gl = { ...a.gl, time: t };
+  return a;
+}
+let playing = 0;
+function play() { const t0 = performance.now(), secs = +R.motion.secs || 6; const tick = now => { if (!playing) return; preview = animFrame(R, ((now - t0) / 1000 / secs) % 1); draw(); playing = requestAnimationFrame(tick); }; playing = requestAnimationFrame(tick); refresh(true); }
+function stopPlay() { cancelAnimationFrame(playing); playing = 0; preview = null; refresh(true); }
+async function downloadVideo(btn) {
+  if (playing) stopPlay();
+  const s = activeSize(), long = Math.max(s.w, s.h), q = long > 1920 ? 1920 / long : 1, w = Math.round(s.w * q / 2) * 2, h = Math.round(s.h * q / 2) * 2, secs = +R.motion.secs || 6;
+  if (btn) btn.disabled = true; toast(`Recording ${secs} seconds`);
+  try {
+    const blob = await record(w, h, secs, (ctx2, t) => withSize(s, k => render(ctx2, { ...effective(animFrame(R, t), s.id), finish: { ...R.finish, grain: 0, paper: 0 } }, assets, { scale: k * q })), p => { if (btn) btn.textContent = Math.round(p * 100) + '%'; });
+    save(blob, `${slug()}-${s.id.split('-').pop()}-${w}x${h}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
+  } catch (e) { toast(e.message || 'Could not record the video'); }
+  if (btn) { btn.disabled = false; btn.textContent = 'Download video'; }
+}
 async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); } catch { prompt('Copy this', text); } }
 async function pasteRecipe() {
   let t; try { t = await navigator.clipboard.readText(); } catch { t = prompt('Paste a recipe'); }
@@ -828,7 +895,7 @@ async function saveToSite() {
   try { dir = await (await siteDir.getDirectoryHandle('public')).getDirectoryHandle('images', { create: true }); } catch { /* not a site repo: save at the top of the folder */ }
   // the share image always goes in for ogImage, plus every chosen size
   const list = [...new Set([DEFAULT_SIZE, ...R.sizes])].map(id => sizeOf(id, R.customSize));
-  for (const s of list) { const fh = await dir.getFileHandle(fileName('jpg', s), { create: true }), w = await fh.createWritable(); await w.write(await blobOf('jpg', 1, s)); await w.close(); }
+  for (const s of list) for (const fmt of ['jpg', 'webp']) { const fh = await dir.getFileHandle(fileName(fmt, s), { create: true }), w = await fh.createWritable(); await w.write(await blobOf(fmt, 1, s)); await w.close(); }
   copy(frontMatter(), `Saved ${list.length > 1 ? list.length + ' sizes' : fileName('jpg')}. Front matter copied`);
 }
 

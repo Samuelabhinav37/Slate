@@ -41,16 +41,17 @@ export function drawDecor(c, R, t, busy) {
     c.lineWidth = .7; c.globalAlpha = .35;
     for (const p of pts) { let best = null, bd = (Math.min(W, H) * .16) ** 2; for (const q of pts) { const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (q !== p && d < bd && q[0] > p[0]) { bd = d; best = q; } } if (best) { c.beginPath(); c.moveTo(...p); c.lineTo(...best); c.stroke(); } }
   }
-  for (const [x, y] of pts) {
+  pts.forEach(([x, y], i) => {
     const s = (r() ** 3 * 3 + .4) * z;           // most tiny, a few bright
-    c.globalAlpha = lerp(.35, 1, r());
+    // phase (0..1) makes each star twinkle on its own beat in moving covers
+    c.globalAlpha = lerp(.35, 1, r()) * (D.phase == null ? 1 : .55 + .45 * Math.sin((D.phase + i * .137) * Math.PI * 2));
     c.shadowColor = col; c.shadowBlur = D.glow * 14 * (s > z * 1.5 ? 1 : .3);
     if (D.kind === 'plus' || D.kind === 'cross') {
       c.lineWidth = .9; c.save(); c.translate(x, y); if (D.kind === 'cross') c.rotate(Math.PI / 4);
       c.beginPath(); c.moveTo(-s * 2, 0); c.lineTo(s * 2, 0); c.moveTo(0, -s * 2); c.lineTo(0, s * 2); c.stroke(); c.restore();
     } else if ((D.kind === 'stars' || D.kind === 'constellation') && r() < D.sparkle * .4 && s > z) sparkle(c, x, y, s * 3.2);
     else { c.beginPath(); c.arc(x, y, D.kind === 'dust' ? s * .45 : s * .7, 0, 7); c.fill(); }
-  }
+  });
   c.restore();
 }
 

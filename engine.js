@@ -1,6 +1,7 @@
 // Cover engine: draws a cover from a recipe. No DOM, no dependencies.
 // render(ctx, recipe, assets, {scale, thumb}) — ctx is any 2D context sized W*scale x H*scale.
 import { drawDecor, drawDetails, drawLayout, drawTexture, drawStickers } from './layers.js';
+import { applyGL } from './gl.js';
 export const BASE = 630;
 export let W = 1200, H = BASE;
 // Draw at any shape. The design space keeps its short side at BASE, so symbol, text and line weight
@@ -583,6 +584,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     const out = treated(snap, { id: 'fx', treat: F.fx, amount: F.fxAmount, contrast: 0, bright: 0, invert: 0, nocache: true }, ft, cvs.width, cvs.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
+  if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); }
   if (!thumb && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
     let blot = 0;
@@ -602,7 +604,9 @@ export function defaultRecipe(title, cat) {
     details: { items: [], label: '' },
     layout: { kind: 'none', cols: .5, line: .3, fill: .5, quote: '', size: .5 },
     texture: { kind: 'none', amount: .5, blend: 'multiply' },
-    stickers: [], theme: 'cobalt', custom: null,
+    stickers: [],
+    gl: { fx: 'none', amount: .5, time: 0 },
+    motion: { kind: 'none', speed: .5, secs: 6 }, theme: 'cobalt', custom: null,
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],
