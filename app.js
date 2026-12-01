@@ -1,6 +1,8 @@
 import { W, H, setSize, THEME_GROUPS, THEMES, ICONS, FONTS, STYLE_GROUPS, STYLE_NAMES, TREATMENTS, TREAT_NAMES, render, defaultRecipe, themeOf, photoBox, symbolBox, textLayout } from './engine.js';
 import { ideas, MOODS } from './ideas.js';
 import { USES, SIZES, DEFAULT_SIZE, sizeOf } from './sizes.js';
+import { DETAILS, DETAIL_PAIRS, TEXTURES, STICKERS, stickerBox, stickerPath, scatter } from './layers.js';
+import { svgToSymbol, searchIcons, loadIcon, searchPhotos, loadPhoto, moodFrom } from './services.js';
 import { askAI, getKey, setKey } from './ai.js';
 
 /* ---------- small helpers ---------- */
@@ -300,6 +302,86 @@ const PANELS = {
     box.append(c);
     if (R.sizes.length > 1) { const v = el(`<button class="btn">See all ${R.sizes.length} sizes</button>`); v.onclick = () => $('views').querySelector('[data-v="3"]').click(); box.append(v); }
   },
+  elements(box) {
+    head(box, 'Elements', 'Stickers, stars and small details');
+    h4(box, 'Stickers', 'Click to add');
+    const g = el('<div class="stk"></div>'), t = themeOf(R);
+    for (const [k, name] of Object.entries(STICKERS)) {
+      const b = el(`<button title="${name}" aria-label="${name}"><canvas width="96" height="96"></canvas></button>`), c = b.firstChild.getContext('2d');
+      c.translate(48, 48); stickerPath(c, k, 26, t);
+      b.onclick = () => { commit('Added a sticker'); R.stickers.push({ kind: k, x: .5, y: .5, size: .35, rotate: 0, outline: false, shadow: true }); sel = 'sticker:' + (R.stickers.length - 1); refresh(true); };
+      g.append(b);
+    }
+    box.append(g);
+    const sc = el('<div class="row2"><select class="sel" aria-label="Scatter where"><option value="corners">Corners</option><option value="photo">Around the photo</option><option value="all">Everywhere</option></select><button class="btn">Scatter stars</button></div>');
+    sc.lastChild.onclick = () => { commit('Scattered stickers'); R.stickers.push(...scatter('star-gold', 4, sc.firstChild.value, R)); refresh(true); };
+    box.append(sc);
+    if (R.stickers.length) { const cl = el('<button class="btn">Remove all stickers</button>'); cl.onclick = () => { commit('Removed stickers'); R.stickers = []; sel = 'art'; refresh(true); }; box.append(cl); }
+
+    h4(box, 'Decor', 'Fills the empty space');
+    togglec(box, 'Show decor', 'decor.on');
+    if (R.decor.on) {
+      segc(box, 'What', 'decor.kind', [['stars', 'Stars'], ['dust', 'Dust'], ['plus', 'Plus'], ['cross', 'X'], ['constellation', 'Links']]);
+      segc(box, 'Where', 'decor.where', [['empty', 'Empty'], ['lines', 'Lines'], ['symbol', 'Symbol'], ['all', 'All']]);
+      field(box, 'Amount', 'decor.amount'); field(box, 'Size', 'decor.size'); field(box, 'Sparkle', 'decor.sparkle'); field(box, 'Glow', 'decor.glow');
+      segc(box, 'Colour', 'decor.color', [['ink', 'Ink'], ['line', 'Lines'], ['acc', 'Accent']]);
+      const rs = el('<button class="btn">New arrangement</button>'); rs.onclick = () => { commit('New decor'); R.decor.seed = (R.decor.seed || 0) + 1; refresh(); }; box.append(rs);
+    }
+
+    h4(box, 'Details', 'Up to 2');
+    const dg = el('<div class="chips"></div>');
+    for (const [id, name] of Object.entries(DETAILS)) {
+      const on = R.details.items.includes(id), b = el(`<button class="chip${on ? ' on' : ''}">${name}</button>`);
+      b.onclick = () => { commit('Changed details'); const it = R.details.items; if (on) it.splice(it.indexOf(id), 1); else { it.push(id); if (it.length > 2) it.shift(); } refresh(true); };
+      dg.append(b);
+    }
+    box.append(dg);
+    const sg = el('<button class="btn">Suggest a pair</button>');
+    sg.onclick = () => { commit('Suggested details'); const cur = JSON.stringify(R.details.items), opts = DETAIL_PAIRS.filter(p => JSON.stringify(p) !== cur); R.details.items = [...pick(opts)]; refresh(true); };
+    box.append(sg);
+    if (R.details.items.some(i => i === 'label')) { const f = el('<div class="field"><input class="txt" placeholder="Label, for example No. 07" aria-label="Label"></div>'), i = f.firstChild; i.value = R.details.label; i.onfocus = () => commit('Changed label'); i.oninput = () => { R.details.label = i.value; refresh(); }; box.append(f); }
+
+    h4(box, 'Icons', 'Lucide and Tabler, open licence');
+    const q = el('<div class="row2"><input class="txt" placeholder="Search icons, for example rocket" aria-label="Search icons"><button class="btn">Search</button></div>'), qi = q.firstChild, res = el('<div class="icons"></div>');
+    const go = async () => {
+      res.innerHTML = '<p class="note">Searching</p>';
+      try {
+        const names = await searchIcons(qi.value); res.innerHTML = names.length ? '' : '<p class="note">No icons found</p>';
+        for (const n of names) {
+          const b = el(`<button title="${esc(n)}" aria-label="${esc(n)}"><img alt="" width="22" height="22" src="https://api.iconify.design/${n.replace(':', '/')}.svg?color=%23e8e8ea"></button>`);
+          b.onclick = async () => { try { const sym = await loadIcon(n); commit('Changed symbol'); Object.assign(R.symbol, sym, { on: true }); refresh(true); } catch { toast('Could not load that icon'); } };
+          res.append(b);
+        }
+      } catch { res.innerHTML = '<p class="note">Icon search needs a connection</p>'; }
+    };
+    q.lastChild.onclick = go; qi.onkeydown = e => { if (e.key === 'Enter') go(); };
+    box.append(q, res);
+    const up = el('<button class="btn">Upload your own SVG</button>');
+    up.onclick = () => { const i = el('<input type="file" accept=".svg,image/svg+xml">'); i.onchange = async () => { const sym = svgToSymbol(await i.files[0].text(), i.files[0].name.replace(/\.svg$/i, '')); if (!sym) { toast('No shapes found in that SVG'); return; } commit('Uploaded a symbol'); Object.assign(R.symbol, sym, { on: true }); refresh(true); }; i.click(); };
+    box.append(up);
+  },
+  layout(box) {
+    head(box, 'Layout', 'One click looks, then the paper they sit on');
+    const g = el('<div class="grid three"></div>');
+    for (const [k, name] of [['none', 'None'], ['crossword', 'Crossword'], ['scrapbook', 'Scrapbook']]) {
+      const b = card(() => ({ ...lite(R), layout: { ...R.layout, kind: k }, ...(k === 'scrapbook' && R.texture.kind === 'none' ? { texture: { kind: 'paper', amount: .9, blend: 'under' } } : {}) }), name, null, { w: 200, onPick: () => { commit('Changed layout'); R.layout.kind = k; if (k === 'scrapbook' && R.texture.kind === 'none') R.texture = { kind: 'paper', amount: .9, blend: 'under' }; if (k === 'crossword') { R.art.on = false; R.photos.forEach(p => { p.treat = 'mono'; p.fill = true; p.mask = 'rect'; p.rotate = 0; }); } refresh(true); } });
+      refs.drawer.push(() => b.classList.toggle('on', R.layout.kind === k)); g.append(b);
+    }
+    box.append(g);
+    if (R.layout.kind === 'crossword') {
+      field(box, 'Columns', 'layout.cols'); field(box, 'Line weight', 'layout.line'); field(box, 'Cell colour', 'layout.fill');
+      const f = el('<div class="field"><input class="txt" placeholder="Words, or leave empty for the title" aria-label="Crossword words"></div>'), i = f.firstChild; i.value = R.layout.quote; i.onfocus = () => commit('Changed words'); i.oninput = () => { R.layout.quote = i.value; refresh(); }; box.append(f);
+    }
+    if (R.layout.kind === 'scrapbook') field(box, 'Doily size', 'layout.size');
+    h4(box, 'Texture', 'Drawn by Slate, any size');
+    const tg = el('<div class="grid three"></div>');
+    for (const [k, name] of Object.entries(TEXTURES)) {
+      const b = card(() => ({ ...lite(R), texture: { ...R.texture, kind: k } }), name, null, { w: 200, onPick: () => { commit('Changed texture'); R.texture.kind = k; refresh(true); } });
+      refs.drawer.push(() => b.classList.toggle('on', R.texture.kind === k)); tg.append(b);
+    }
+    box.append(tg);
+    if (R.texture.kind !== 'none') { field(box, 'Strength', 'texture.amount'); selectc(box, 'Blend', 'texture.blend', [['under', 'Under everything'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['source-over', 'Cover']]); }
+  },
   ideas(box) {
     head(box, 'Ideas', 'Type a title, pick a mood, get a good start');
     const ask = el(`<div class="ask"><textarea id="q" spellcheck="false" aria-label="Post title"></textarea><input id="qcat" placeholder="Category, for example Cryptography" aria-label="Category"><input id="qnote" placeholder="Note for AI, for example calm and minimal" aria-label="Note for AI"><div class="row"><span class="sp"></span><button class="ai" id="aiBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Ask AI</button><button class="go" id="goBtn">Suggest</button></div></div>`);
@@ -353,6 +435,11 @@ const PANELS = {
       }
       box.append(sw);
     }
+    h4(box, 'Mood board', 'Colours only, the image is not used');
+    const mb = el('<button class="drop-z"><b>Take colours from an image</b>drop or paste a pin or screenshot</button>');
+    mb.onclick = () => { const i = el('<input type="file" accept="image/*">'); i.onchange = () => mood(i.files[0]); i.click(); };
+    mb.ondragover = e => e.preventDefault(); mb.ondrop = e => { e.preventDefault(); e.stopPropagation(); mood(e.dataTransfer.files[0]); };
+    box.append(mb);
     h4(box, 'Your own colours');
     const cols = el('<div class="colors"></div>');
     for (const [k, l] of [['bg', 'Back'], ['bg2', 'Back 2'], ['line', 'Lines'], ['acc', 'Accent']]) {
@@ -380,6 +467,22 @@ const PANELS = {
       });
       box.append(list);
     }
+    h4(box, 'Free photos', 'Wikimedia Commons, open licences');
+    const q = el('<div class="row2"><input class="txt" placeholder="For example aurora, nebula, forest" aria-label="Search photos"><button class="btn">Search</button></div>'), qi = q.firstChild, res = el('<div class="grid three"></div>');
+    const go = async () => {
+      res.innerHTML = '<p class="note">Searching</p>';
+      try {
+        const items = await searchPhotos(qi.value || 'nebula'); res.innerHTML = items.length ? '' : '<p class="note">Nothing found</p>';
+        for (const it of items) {
+          const b = el(`<button class="card"><img alt="${esc(it.title)}" src="${esc(it.thumb)}" loading="lazy"><small>${esc(it.credit)}</small></button>`);
+          b.onclick = async () => { if (R.photos.length >= 3) { toast('Up to 3 photos'); return; } toast('Loading the photo'); try { await addPhotos([await loadPhoto(it)]); } catch { toast('Could not load that photo'); } };
+          res.append(b);
+        }
+      } catch { res.innerHTML = '<p class="note">Search needs a connection</p>'; }
+    };
+    q.lastChild.onclick = go; qi.onkeydown = e => { if (e.key === 'Enter') go(); };
+    box.append(q, res);
+    box.append(el('<p class="note">Only open licences are shown. The credit goes into the front matter</p>'));
     const P = selPhoto();
     if (!P) { if (R.photos.length) box.append(el('<p class="note" style="margin-top:14px">Click a photo to change its effect</p>')); return; }
     h4(box, 'Effect', 'Hover to preview');
@@ -470,6 +573,7 @@ function textFields(box, arr) {
 
 /* ---------- context toolbar + popovers ---------- */
 const selPhoto = () => R.photos.find(p => 'photo:' + p.id === sel);
+const selSticker = () => sel.startsWith('sticker:') ? R.stickers[+sel.slice(8)] : null;
 const pp = k => `photos.${R.photos.indexOf(selPhoto())}.${k}`;
 function buildCtx() {
   const c = $('ctx'); c.innerHTML = ''; refs.ctx = [];
@@ -505,9 +609,22 @@ function buildCtx() {
     title('Photo ' + (R.photos.indexOf(P) + 1));
     btn(TREAT_NAMES[P.treat] + ' ▾', () => setPanel('photos'));
     pop('Adjust', b => { field(b, 'Strength', pp('amount'), 0, 1, .01, undefined, refs.pop); field(b, 'Contrast', pp('contrast'), -1, 1, .01, pct, refs.pop); field(b, 'Brightness', pp('bright'), -1, 1, .01, pct, refs.pop); segc(b, 'Invert', pp('invert'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    pop('Edit', b => {
+      field(b, 'Crop', pp('cz'), 1, 3, .01, v => pct(v) + '%', refs.pop); field(b, 'Slide across', pp('cx'), -1, 1, .01, pct, refs.pop); field(b, 'Slide down', pp('cy'), -1, 1, .01, pct, refs.pop);
+      field(b, 'Saturation', pp('sat'), -1, 1, .01, pct, refs.pop);
+      segc(b, 'Black and white', pp('bw'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Flip', pp('flip'), [['false', 'Off'], ['true', 'On']], refs.pop);
+      segc(b, 'Shadow', pp('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); field(b, 'Corners', pp('radius'), 0, .5, .01, undefined, refs.pop);
+    });
     pop('Shape', b => { segc(b, 'Shape', pp('mask'), [['rect', 'Square'], ['rounded', 'Round'], ['circle', 'Circle'], ['arch', 'Arch'], ['fade', 'Fade']], refs.pop); segc(b, 'Border', pp('border'), [['false', 'Off'], ['true', 'On']], refs.pop); });
-    pop('Size', b => { field(b, 'Size', pp('scale'), .1, 1.2, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', pp('rotate'), -45, 45, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', pp('opacity'), 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', pp('blend'), BLENDS, refs.pop); });
+    pop('Size', b => { segc(b, 'Fill the cover', pp('fill'), [['false', 'Off'], ['true', 'On']], refs.pop); field(b, 'Size', pp('scale'), .1, 1.2, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', pp('rotate'), -45, 45, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', pp('opacity'), 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', pp('blend'), BLENDS, refs.pop); });
     div(); btn('Delete', removeSel);
+  } else if (selSticker()) {
+    const k = selSticker(), sp = key => `stickers.${R.stickers.indexOf(k)}.${key}`;
+    title(STICKERS[k.kind]);
+    pop('Size', b => { field(b, 'Size', sp('size'), 0, 1, .01, undefined, refs.pop); field(b, 'Turn', sp('rotate'), -180, 180, 1, v => Math.round(v) + '°', refs.pop); });
+    pop('Look', b => { segc(b, 'White outline', sp('outline'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Shadow', sp('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    div(); btn('Duplicate', () => { commit('Duplicated a sticker'); R.stickers.push({ ...clone(k), x: clamp(k.x + .04, 0, 1), y: clamp(k.y + .04, 0, 1) }); sel = 'sticker:' + (R.stickers.length - 1); refresh(true); });
+    btn('Delete', removeSel);
   }
 }
 let popFor = null;
@@ -529,12 +646,14 @@ async function addPhotos(files) {
     if (R.photos.length >= 3) { toast('Up to 3 photos'); break; }
     let bmp; try { bmp = await createImageBitmap(f); } catch { toast('Could not read that image'); continue; }
     const id = nextId++, n = R.photos.length; assets[id] = bmp; commit('Added a photo');
-    R.photos.push({ id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false });
+    R.photos.push({ id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit: f.credit || '', fill: false });
     sel = 'photo:' + id;
   }
   if (panel !== 'photos') setPanel('photos'); else refresh(true);
 }
-function removeSel() { const i = R.photos.findIndex(p => 'photo:' + p.id === sel); if (i < 0) return; commit('Deleted a photo'); R.photos.splice(i, 1); sel = 'art'; refresh(true); }
+function removeSel() {
+  if (sel.startsWith('sticker:')) { commit('Deleted a sticker'); R.stickers.splice(+sel.slice(8), 1); sel = 'art'; refresh(true); return; }
+  const i = R.photos.findIndex(p => 'photo:' + p.id === sel); if (i < 0) return; commit('Deleted a photo'); R.photos.splice(i, 1); sel = 'art'; refresh(true); }
 $('file').onchange = e => { addPhotos(e.target.files); e.target.value = ''; };
 const board = $('board');
 board.ondragover = e => { e.preventDefault(); board.classList.add('dragover'); };
@@ -546,10 +665,11 @@ function boxOf(id) {
   const R = effective(cur()); // what is drawn at this size
   if (id === 'symbol') return R.symbol.on && R.symbol.icon !== 'none' ? symbolBox(R.symbol) : null;
   if (id === 'text') { if (!R.text.on) return null; const t = R.text.source === 'title' ? R.title : R.text.source === 'category' ? R.cat : R.text.source === 'series' ? (R.series || R.cat) : R.text.custom; return textLayout(ctx, R.text, t || ' '); }
+  if (id.startsWith('sticker:')) { const k = R.stickers[+id.slice(8)]; return k ? stickerBox(k) : null; }
   const p = R.photos.find(p => 'photo:' + p.id === id); return p && p.on ? photoBox(p) : null;
 }
 const cur = () => R;
-const objOf = id => id === 'text' ? part('text') : id === 'symbol' ? part('symbol') : R.photos.find(p => 'photo:' + p.id === id);
+const objOf = id => id.startsWith('sticker:') ? R.stickers[+id.slice(8)] : id === 'text' ? part('text') : id === 'symbol' ? part('symbol') : R.photos.find(p => 'photo:' + p.id === id);
 const toCover = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
 function drawSel() {
   const sb = $('selbox'), b = sel === 'art' ? { x: 0, y: 0, w: W, h: H } : boxOf(sel);
@@ -562,7 +682,7 @@ let drag = null;
 cv.onpointerdown = e => {
   if (view) return;
   closePop();
-  const [x, y] = toCover(e), order = ['text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
+  const [x, y] = toCover(e), order = [...R.stickers.map((_, i) => 'sticker:' + i).reverse(), 'text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
   const hit = order.find(id => { const b = boxOf(id); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) || 'art';
   if (hit !== sel) { sel = hit; rebuild = true; }
   const o = hit === 'art' ? null : objOf(hit);
@@ -593,6 +713,7 @@ cv.addEventListener('wheel', e => {
   const f = e.deltaY < 0 ? 1.05 : 1 / 1.05, P = selPhoto();
   if (sel === 'art' || sel === 'symbol' || sel === 'text') { const o = part(sel === 'art' ? 'art' : sel), k = sel === 'art' ? 'zoom' : 'size'; o[k] = sel === 'art' ? clamp(o[k] * f, .5, 2.5) : clamp(o[k] * f, .02, 1); }
   else if (P) P.scale = clamp(P.scale * f, .1, 1.2);
+  else if (selSticker()) selSticker().size = clamp(selSticker().size * f, .05, 1);
   refresh();
 }, { passive: false });
 cv.ondblclick = () => { if (sel === 'text') setPanel('text'); else if (sel.startsWith('photo')) setPanel('photos'); else if (sel === 'art') setPanel('styles'); };
@@ -601,8 +722,8 @@ cv.ondblclick = () => { if (sel === 'text') setPanel('text'); else if (sel.start
 function barSpec() {
   const P = selPhoto();
   if (sel === 'art') return { o: part('art'), x: ['panX', -.5, .5, 0], y: ['panY', -.5, .5, 0], z: ['zoom', .5, 2.5, 1], cap: ['Move', 'Up', 'Zoom'], fx: v => (v > 0 ? '+' : '') + pct(v), fz: v => pct(v) + '%' };
-  const o = sel === 'symbol' ? part('symbol') : sel === 'text' ? part('text') : P; if (!o) return null;
-  const z = P ? ['scale', .1, 1.2, .42] : ['size', 0, 1, sel === 'text' ? .45 : .2];
+  const o = sel === 'symbol' ? part('symbol') : sel === 'text' ? part('text') : P || selSticker(); if (!o) return null;
+  const z = P ? ['scale', .1, 1.2, .42] : selSticker() ? ['size', 0, 1, .35] : ['size', 0, 1, sel === 'text' ? .45 : .2];
   return { o, x: ['x', 0, 1, .5], y: ['y', 0, 1, .5], z, cap: ['Across', 'Down', 'Size'], fx: v => pct(v), fz: v => pct(v) + '%' };
 }
 function drawBars() {
@@ -677,7 +798,8 @@ const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-
 // the share image keeps its old names so the site's front matter still matches
 const fileName = (fmt, s = SIZES[DEFAULT_SIZE]) => s.id === DEFAULT_SIZE ? slug() + (fmt === 'jpg' ? '.og.jpg' : '.png') : `${slug()}-${s.id.split('-').pop()}-${s.w}x${s.h}.${fmt}`;
 const altText = () => `Abstract ${STYLE_NAMES[R.art.style].toLowerCase()} lines in ${THEMES[R.theme].name.toLowerCase()} colours${R.symbol.on && R.symbol.icon !== 'none' ? ' with a ' + R.symbol.icon + ' symbol' : ''}`;
-const frontMatter = () => `ogImage: /images/${fileName('jpg')}\nogImageAlt: "${altText()}"`;
+const credits = () => R.photos.filter(p => p.on && p.credit).map(p => p.credit);
+const frontMatter = () => `ogImage: /images/${fileName('jpg')}\nogImageAlt: "${altText()}"` + (credits().length ? `\n# Photo: ${credits().join(', ')}` : '');
 const shareLink = () => location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify({ ...R, photos: [] }))));
 async function blobOf(fmt, scale, s = activeSize()) {
   const c = new OffscreenCanvas(Math.round(s.w * scale), Math.round(s.h * scale));
@@ -710,6 +832,19 @@ async function saveToSite() {
   copy(frontMatter(), `Saved ${list.length > 1 ? list.length + ' sizes' : fileName('jpg')}. Front matter copied`);
 }
 
+/* ---------- mood board + paste ---------- */
+async function mood(file) {
+  if (!file?.type?.startsWith('image/')) return;
+  let bmp; try { bmp = await createImageBitmap(file); } catch { toast('Could not read that image'); return; }
+  const m = moodFrom(bmp); commit('Colours from an image'); R.custom = m.colours; R.art.side = m.side; placeSymbol(R); refresh(true); toast('Colours taken from the image');
+}
+// paste an image: colours on the Colours panel, a photo anywhere else
+document.addEventListener('paste', e => {
+  if (e.target.closest?.('input, textarea')) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return;
+  e.preventDefault(); panel === 'colours' ? mood(f) : addPhotos([f]);
+});
+
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select')) return;
@@ -723,7 +858,7 @@ document.addEventListener('keydown', e => {
   else if (k === 's') shuffle('S');
   else if (k === 'f') toggleFav();
   else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'art') { sel = 'art'; refresh(true); } }
-  else if ((k === 'delete' || k === 'backspace') && selPhoto()) removeSel();
+  else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker())) removeSel();
   else if (k.startsWith('arrow')) {
     e.preventDefault(); const st = e.shiftKey ? .02 : .004;
     const o = sel === 'art' ? null : objOf(sel), kx = o ? 'x' : 'panX', ky = o ? 'y' : 'panY', t = o || part('art');
