@@ -6,6 +6,9 @@ import { zip, pdf, pictureSnippet, record, videoType } from './export.js';
 import { GL_FX, glAvailable } from './gl.js';
 import { svgToSymbol, searchIcons, loadIcon, searchPhotos, loadPhoto, moodFrom } from './services.js';
 import { askAI, getKey, setKey } from './ai.js';
+import { PAIRS, fontList, loadFont, isReady, categoryOf } from './fonts.js';
+import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
+import { LOOKS, strengthBase, setStrength } from './looks.js';
 
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -29,7 +32,7 @@ const normalize = r => deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || '
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 const assets = {};                         // photo id -> ImageBitmap (not saved)
-let R, sel = 'art', panel = load('slate:current', null) ? 'ideas' : 'make', size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
+let R, sel = 'art', panel = load('slate:current', null) ? 'foryou' : 'make', size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
 let suggestions = [], aiLooks = [], aiNote = '';
 const past = [], future = [];
 const moods = new Set(load('slate:moods', ['Dark']));
@@ -46,7 +49,7 @@ function start() {
 
 /* ---------- history ---------- */
 function commit(label) { if (playing) stopPlay(); past.push({ r: JSON.stringify(R), label }); if (past.length > 100) past.shift(); future.length = 0; }
-function undo() { const p = past.pop(); if (!p) return; future.push({ r: JSON.stringify(R), label: p.label }); R = JSON.parse(p.r); fixSel(); refresh(true); toast('Undid: ' + p.label); }
+function undo() { const p = past.pop(); if (!p) return; if (lastPick && Date.now() - lastPick.t < 6e4) { learn('undo', lastPick.tags); lastPick = null; } future.push({ r: JSON.stringify(R), label: p.label }); R = JSON.parse(p.r); fixSel(); refresh(true); toast('Undid: ' + p.label); }
 function redo() { const f = future.pop(); if (!f) return; past.push({ r: JSON.stringify(R), label: f.label }); R = JSON.parse(f.r); fixSel(); refresh(true); toast('Redid: ' + f.label); }
 function fixSel() { if (!boxOf(sel) && sel !== 'art') sel = 'art'; }
 
@@ -106,6 +109,7 @@ function resetSize(id) { commit('Reset to master'); delete R.nudge[id]; refresh(
 function withSize(s, fn) { try { return fn(setSize(s.w, s.h)); } finally { applySize(); } }
 function draw() {
   applySize();
+  withFonts(preview || R, draw);
   render(ctx, effective(preview || R), assets);
   $('resetSize').hidden = isMaster() || !nudged(size) || view > 0;
   drawBars(); drawSel();
@@ -148,12 +152,19 @@ function runThumbs() {
   }
   if (thumbQ.length) requestAnimationFrame(runThumbs);
 }
-function card(recipe, label, small, { w = 300, onPick, hover = true } = {}) {
-  const b = el(`<button class="card"><canvas width="${w}" height="${Math.round(w * H / W)}"></canvas><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ''}</button>`);
-  thumb(b.firstChild, recipe);
-  if (hover) { b.onmouseenter = () => { preview = typeof recipe === 'function' ? recipe() : recipe; draw(); }; b.onmouseleave = () => { preview = null; draw(); }; }
-  b.onclick = () => { preview = null; onPick(); };
+function card(recipe, label, small, { w = 300, onPick, hover = true, onMore } = {}) {
+  const b = el(`<button class="card"><canvas width="${w}" height="${Math.round(w * H / W)}"></canvas><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ''}${onMore ? '<i class="more" role="button" title="More like this" aria-label="More like this">More like this</i>' : ''}</button>`);
+  const r0 = () => typeof recipe === 'function' ? recipe() : recipe;
+  thumb(b.firstChild, recipe); withFonts(r0(), () => thumb(b.firstChild, recipe));
+  if (hover) { let ht; b.onmouseenter = () => { preview = r0(); draw(); const p = preview; ht = setTimeout(() => learn('preview', tagsOf(p)), 2000); }; b.onmouseleave = () => { clearTimeout(ht); preview = null; draw(); }; }
+  b.onclick = e => { if (onMore && e.target.closest('.more')) { onMore(); return; } preview = null; onPick(); lastPick = { t: Date.now(), tags: tagsOf(R) }; learn('pick', lastPick.tags); };
   return b;
+}
+// a recipe's fonts, loaded once; then() redraws whatever needed them
+function withFonts(r, then) {
+  const T = r?.text; if (!T?.on) return;
+  const need = [[T.font, T.w || 600], ...(T.kicker ? [[T.kfont || 'Inter', 500]] : [])].filter(([f, w]) => !isReady(f, w));
+  if (need.length) Promise.all(need.map(([f, w]) => loadFont(f, w).catch(() => {}))).then(() => then());
 }
 const lite = r => ({ ...r, finish: { ...r.finish, grain: 0, paper: 0 } });
 
@@ -249,15 +260,116 @@ function shuffle(kind) {
   refresh(true);
 }
 
+/* ---------- taste: learned on this device only ---------- */
+const taste = load('slate:taste', {});
+let lastPick = null, beforeLook = null;
+const GROUP_TAG = { Dark: 'dark', Warm: 'warm', 'Black & white': 'mono', Light: 'light' };
+const themeTag = Object.fromEntries(Object.entries(THEME_GROUPS).flatMap(([g, l]) => Object.keys(l).map(k => [k, GROUP_TAG[g] || g.toLowerCase()])));
+// the trial group is not a taste, so it gets no word of its own
+const styleTag = Object.fromEntries(Object.entries(STYLE_GROUPS).flatMap(([g, l]) => l.map(st => [st, g === 'New' ? null : g.toLowerCase()])));
+const CAT_TAG = { serif: 'serif', 'sans-serif': 'sans', display: 'bold', handwriting: 'hand', monospace: 'technical' };
+const lookOf = r => r?.look && LOOKS.find(l => l.id === r.look.id);
+function tagsOf(r) {
+  const L = lookOf(r);
+  return ['style:' + r.art.style, styleTag[r.art.style], themeTag[r.theme], ...(r.text?.on ? [CAT_TAG[categoryOf(r.text.font)], 'font:' + r.text.font] : []),
+    ...(r.photos?.length ? ['photo'] : []), ...(r.texture && r.texture.kind !== 'none' ? ['paper'] : []), ...(L ? ['look:' + L.id, ...L.tags] : [])].filter(Boolean);
+}
+const lookTags = L => ['look:' + L.id, ...L.tags, themeTag[L.r.theme], ...(L.r.art?.style ? ['style:' + L.r.art.style, styleTag[L.r.art.style]] : [])].filter(Boolean);
+function learn(action, tags = tagsOf(R)) { learnTags(taste, tags, action); store('slate:taste', taste); }
+const rankedLooks = () => rank(taste, LOOKS, lookTags);
+// the look used most this month, once it is clearly a habit
+const usualLook = () => LOOKS.map(L => [L, value(taste, 'look:' + L.id)]).filter(x => x[1] > 12).sort((a, b) => b[1] - a[1])[0]?.[0];
+
+let brand = load('slate:brand', { on: false, colours: null, font: null, logo: null });
+function applyBrand(r) {
+  if (!brand.on) return r;
+  if (brand.colours) r.custom = { ...brand.colours };
+  if (brand.font && r.text.on) Object.assign(r.text, brand.font);
+  if (brand.logo) Object.assign(r.symbol, brand.logo, { on: true });
+  return r;
+}
+// a Look filled with this cover's title, photos, symbol and sizes
+function lookRecipe(L, from = R) {
+  const r = normalize({ title: from.title, cat: from.cat, series: from.series });
+  for (const k of ['sizes', 'customSize', 'master', 'autoLayout', 'nudge', 'symbol', 'seed', 'photos']) r[k] = clone(from[k]);
+  const { photo, ...rest } = clone(L.r); deepMerge(r, rest);
+  if (photo) r.photos.forEach(p => Object.assign(p, photo));
+  applyBrand(r);
+  r.look = { id: L.id, k: 1, base: strengthBase(r) };
+  return r;
+}
+function applyLook(L) { const r = lookRecipe(L); commit('Used the ' + L.name.toLowerCase() + ' look'); beforeLook = clone(R); R = r; fixSel(); refresh(true); }
+function applyPair([f, w, k]) { commit('Changed type pair'); Object.assign(R.text, { font: f, w, kfont: k, kicker: R.text.kicker || !!R.cat }); recentFont(f, w); refresh(true); }
+function setFont(f, w) { commit('Changed font'); R.text.font = f; R.text.w = w; recentFont(f, w); refresh(true); }
+function recentFont(f, w) { const l = load('slate:recentFonts', []).filter(x => x[0] !== f); l.unshift([f, w]); store('slate:recentFonts', l.slice(0, 8)); }
+const ALL_PAIRS = Object.values(PAIRS).flat();
+// Shuffle one layer, keep the rest
+function shuffleLayer(id) {
+  if (id === 'base') return shuffle('A');
+  commit('Shuffled ' + id);
+  if (id === 'subject') { if (R.photos.length) R.photos.forEach(p => p.treat = pick(FX)); else { R.symbol.icon = pick(Object.keys(ICONS).filter(k => k !== 'none')); R.symbol.on = true; } }
+  if (id === 'text') { const [f, w, k] = pick(ALL_PAIRS); Object.assign(R.text, { on: true, font: f, w, kfont: k }); }
+  if (id === 'finish') {
+    R.finish.grain = rnd(.1, .5); R.finish.vignette = rnd(0, .35); R.gl.fx = pick(['none', 'none', 'bloom', 'grainblur', 'beams', 'glass', 'vignettefx']); R.gl.amount = rnd(.3, .6);
+    R.details.items = Math.random() < .5 ? [...pick(DETAIL_PAIRS)] : [];
+  }
+  refresh(true);
+}
+
+/* ---------- Try styles: your cover in one look at a time, keep or skip ---------- */
+function openFeed() {
+  const s = activeSize(); let queue = rankedLooks(), i = 0, grid = false;
+  const o = el(`<div class="feed" role="dialog" aria-modal="true" aria-label="Try styles"><div class="fhead"><b>Try styles</b><span class="fn"></span><span class="sp"></span><button class="btn fg">Grid</button><button class="ib fx" aria-label="Close">×</button></div><div class="fbody"></div><div class="fbar"><button class="btn" data-a="skip">Skip <kbd>←</kbd></button><button class="btn" data-a="more">More like this <kbd>↑</kbd></button><button class="btn" data-a="keep">Like <kbd>→</kbd></button><button class="pill pri" data-a="use">Use this <kbd>Enter</kbd></button></div></div>`);
+  const body = o.querySelector('.fbody'), name = o.querySelector('.fn');
+  const close = () => { o.remove(); document.removeEventListener('keydown', keys, true); };
+  function show() {
+    body.innerHTML = '';
+    if (grid) {
+      const g = el('<div class="grid three"></div>');
+      for (const L of queue) g.append(card(() => lite(lookRecipe(L)), L.name, null, { w: 260, hover: false, onPick: () => { close(); applyLook(L); } }));
+      body.append(g); name.textContent = queue.length + ' looks'; o.querySelector('.fbar').hidden = true; return;
+    }
+    o.querySelector('.fbar').hidden = false;
+    const L = queue[i], r = lookRecipe(L), k0 = Math.min((innerWidth * .82) / s.w, (innerHeight - 190) / s.h);
+    const c = el(`<canvas width="${Math.round(s.w * k0)}" height="${Math.round(s.h * k0)}"></canvas>`); body.append(c);
+    const paint = () => withSize(s, k => render(c.getContext('2d'), effective(r, s.id), assets, { scale: c.width / s.w * k }));
+    paint(); withFonts(r, paint);
+    name.textContent = `${L.name}, ${i + 1} of ${queue.length}`;
+  }
+  function act(a) {
+    const L = queue[i];
+    if (a === 'skip') { learn('skip', lookTags(L)); i = (i + 1) % queue.length; }
+    if (a === 'keep') { learn('keep', lookTags(L)); i = (i + 1) % queue.length; toast('Liked ' + L.name); }
+    if (a === 'more') { queue = [L, ...moreLike(lookTags(L), queue.filter(x => x !== L), lookTags)]; i = 1; }
+    if (a === 'use') { close(); applyLook(L); learn('pick', lookTags(L)); return; }
+    show();
+  }
+  function keys(e) {
+    const k = e.key; e.stopImmediatePropagation();
+    if (k === 'Escape') return close();
+    if (k.toLowerCase() === 'g') { grid = !grid; return show(); }
+    if (grid) return;
+    if (k === 'ArrowLeft') act('skip'); else if (k === 'ArrowRight') act('keep'); else if (k === 'ArrowUp') act('more'); else if (k === 'Enter') act('use'); else return;
+    e.preventDefault();
+  }
+  o.querySelector('.fbar').onclick = e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a); };
+  o.querySelector('.fx').onclick = close; o.querySelector('.fg').onclick = () => { grid = !grid; show(); };
+  document.addEventListener('keydown', keys, true); document.body.append(o); show();
+}
+
 /* ---------- My looks ---------- */
 const lookKey = () => JSON.stringify({ ...R, photos: [] });
 // style usage, kept only in this browser: most used styles list first
 const uses = load('slate:uses', {});
-function bump() { uses[R.art.style] = (uses[R.art.style] || 0) + 1; store('slate:uses', uses); }
+function bump() {
+  uses[R.art.style] = (uses[R.art.style] || 0) + 1; store('slate:uses', uses); learn('download');
+  const { title, cat, series, photos, sizes, customSize, master, nudge, ...look } = R; store('slate:last', look);
+}
 function toggleFav() {
   const k = lookKey(), i = looks.findIndex(l => l.key === k);
   if (i >= 0) { looks.splice(i, 1); toast('Removed from My looks'); }
   else {
+    learn('heart');
     const c = new OffscreenCanvas(300, 158); withSize(SIZES[DEFAULT_SIZE], () => render(c.getContext('2d'), lite(R), assets, { scale: .25, thumb: true }));
     c.convertToBlob({ type: 'image/jpeg', quality: .8 }).then(b => { const fr = new FileReader(); fr.onload = () => { looks.unshift({ key: k, img: fr.result, name: STYLE_NAMES[R.art.style] + ', ' + THEMES[R.theme].name }); looks = looks.slice(0, 60); store('slate:looks', looks); refresh(true); }; fr.readAsDataURL(b); });
     toast('Saved to My looks');
@@ -267,18 +379,74 @@ function toggleFav() {
 
 /* ---------- drawer panels ---------- */
 const drawer = $('drawer');
-function setPanel(p) { panel = p; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === p)); refresh(true); }
+// four layers: Base, Subject, Text, Finish. Older panel names land on the right layer and tab
+const LAYERS = {
+  base: ['Base', 'What fills the frame', [['styles', 'Style'], ['colours', 'Colour'], ['layout', 'Paper']]],
+  subject: ['Subject', 'What the post is about', [['photos', 'Photo'], ['elements', 'Symbol and stickers']]],
+  finish: ['Finish', 'Small things that make it feel made', [['effects', 'Effects'], ['details', 'Details']]],
+};
+const WHERE = { ideas: ['foryou'], styles: ['base', 'styles'], colours: ['base', 'colours'], layout: ['base', 'layout'], photos: ['subject', 'photos'], elements: ['subject', 'elements'], effects: ['finish', 'effects'], details: ['finish', 'details'] };
+const tabs = load('slate:tabs', { base: 'styles', subject: 'photos', finish: 'effects' });
+const inPanel = p => { const [to, tab] = WHERE[p] || [p]; return panel === to && (!tab || tabs[to] === tab); };
+function setPanel(p) {
+  const [to, tab] = WHERE[p] || [p]; if (tab) { tabs[to] = tab; store('slate:tabs', tabs); }
+  panel = to; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === to)); refresh(true);
+}
 $('rail').onclick = e => { const b = e.target.closest('button[data-p]'); if (b) setPanel(b.dataset.p); };
 
 function buildDrawer() {
   const keep = drawer.scrollTop; drawer.innerHTML = ''; refs.drawer = [];
-  PANELS[panel](drawer);
+  if (LAYERS[panel]) layerPanel(drawer, panel); else PANELS[panel](drawer);
   drawer.scrollTop = keep;
 }
-const head = (box, t, sub) => { box.append(el(`<h3>${t}</h3>`)); if (sub) box.append(el(`<p class="sub">${sub}</p>`)); };
+let nested = false;
+const head = (box, t, sub) => { if (nested) return; box.append(el(`<h3>${t}</h3>`)); if (sub) box.append(el(`<p class="sub">${sub}</p>`)); };
+const layerHead = (box, name, sub, id) => { const h = el(`<div class="lhead"><h3>${name}</h3><button class="btn sm" title="Shuffle this layer, keep the rest">Shuffle</button></div>`); h.lastChild.onclick = () => shuffleLayer(id); box.append(h); if (sub) box.append(el(`<p class="sub">${sub}</p>`)); };
+function layerPanel(box, id) {
+  const [name, sub, list] = LAYERS[id];
+  layerHead(box, name, sub, id);
+  const seg = el('<div class="seg tabs" role="tablist"></div>');
+  for (const [k, l] of list) { const b = el(`<button role="tab" aria-selected="${tabs[id] === k}" class="${tabs[id] === k ? 'on' : ''}">${l}</button>`); b.onclick = () => setPanel(k); seg.append(b); }
+  box.append(seg);
+  nested = true; try { PANELS[tabs[id]](box); } finally { nested = false; }
+}
+let pairTab = Object.keys(PAIRS)[0], fontQ = '', fontCat = '', fontN = 40, more = null;
 const h4 = (box, t, s) => box.append(el(`<h4>${t}${s ? `<span>${s}</span>` : ''}</h4>`));
 
 const PANELS = {
+  foryou(box) {
+    head(box, 'For you', 'Your title in looks picked for you');
+    const acts = el('<div class="row2"><button class="pill pri">Try styles</button><button class="btn">Hold to compare</button></div>'), cmp = acts.lastChild;
+    acts.firstChild.onclick = openFeed; cmp.disabled = !beforeLook; cmp.title = 'Or hold B';
+    cmp.onpointerdown = () => { if (beforeLook) { preview = beforeLook; draw(); } }; cmp.onpointerup = cmp.onpointerleave = () => { if (preview === beforeLook) { preview = null; draw(); } };
+    box.append(acts);
+    const L = lookOf(R);
+    if (L && R.look.base) {
+      h4(box, L.name, 'Strength');
+      const f = el('<div class="field"><div class="lb"><span>Strength</span><span class="mono"></span></div><input type="range" min="0" max="2" step=".01" aria-label="Look strength"></div>'), i = f.querySelector('input'), o = f.querySelector('.mono');
+      const show = () => { i.value = R.look.k; o.textContent = pct(R.look.k) + '%'; }; show(); f.title = 'Double-click to reset';
+      i.onpointerdown = i.onkeydown = () => { if (!i.dataset.c) { commit('Changed look strength'); i.dataset.c = 1; } }; i.onchange = () => delete i.dataset.c;
+      i.oninput = () => { R.look.k = +i.value; setStrength(R, R.look.base, R.look.k); show(); refresh(); };
+      i.ondblclick = () => { commit('Reset look strength'); R.look.k = 1; setStrength(R, R.look.base, 1); show(); refresh(); };
+      box.append(f);
+    }
+    const last = load('slate:last', null), usual = usualLook();
+    if (last || usual) {
+      h4(box, 'Again', 'Same look, this title');
+      const g = el('<div class="grid"></div>');
+      if (last) { const mk = () => normalize({ ...clone(last), title: R.title, cat: R.cat, series: R.series, sizes: R.sizes, customSize: R.customSize, master: R.master, nudge: R.nudge }); g.append(card(() => lite({ ...mk(), photos: R.photos }), 'Make another like this', 'Your last saved cover', { onPick: () => use(mk(), 'Made another like the last one') })); }
+      if (usual) g.append(card(() => lite(lookRecipe(usual)), 'Your usual', usual.name, { onPick: () => applyLook(usual) }));
+      box.append(g);
+    }
+    const list = more ? [more, ...moreLike(lookTags(more), LOOKS.filter(x => x !== more), lookTags)] : rankedLooks();
+    const hd = el(`<h4>${more ? 'More like ' + esc(more.name) : 'Looks for you'}<span>${more ? '<button class="linkb">Show all</button>' : 'Hover to preview'}</span></h4>`);
+    hd.querySelector('button')?.addEventListener('click', () => { more = null; refresh(true); });
+    box.append(hd);
+    const g = el('<div class="grid"></div>');
+    for (const Lk of list) { const b = card(() => lite(lookRecipe(Lk)), Lk.name, null, { onPick: () => applyLook(Lk), onMore: () => { more = Lk; drawer.scrollTop = 0; refresh(true); } }); refs.drawer.push(() => b.classList.toggle('on', R.look?.id === Lk.id)); g.append(b); }
+    box.append(g);
+    PANELS.ideas(box, true);
+  },
   make(box) {
     head(box, 'What are you making?', 'Pick one or more. Every size is drawn from this one design');
     const setSizes = (list, label) => { commit(label); const order = [...Object.keys(SIZES), 'custom']; R.sizes = list.length ? list.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : [DEFAULT_SIZE]; refresh(true); };
@@ -328,7 +496,27 @@ const PANELS = {
     sc.lastChild.onclick = () => { commit('Scattered stickers'); R.stickers.push(...scatter('star-gold', 4, sc.firstChild.value, R)); refresh(true); };
     box.append(sc);
     if (R.stickers.length) { const cl = el('<button class="btn">Remove all stickers</button>'); cl.onclick = () => { commit('Removed stickers'); R.stickers = []; sel = 'art'; refresh(true); }; box.append(cl); }
-
+    h4(box, 'Icons', 'Lucide and Tabler, open licence');
+    const q = el('<div class="row2"><input class="txt" placeholder="Search icons, for example rocket" aria-label="Search icons"><button class="btn">Search</button></div>'), qi = q.firstChild, res = el('<div class="icons"></div>');
+    const go = async () => {
+      res.innerHTML = '<p class="note">Searching</p>';
+      try {
+        const names = await searchIcons(qi.value); res.innerHTML = names.length ? '' : '<p class="note">No icons found</p>';
+        for (const n of names) {
+          const b = el(`<button title="${esc(n)}" aria-label="${esc(n)}"><img alt="" width="22" height="22" src="https://api.iconify.design/${n.replace(':', '/')}.svg?color=%23e8e8ea"></button>`);
+          b.onclick = async () => { try { const sym = await loadIcon(n); commit('Changed symbol'); Object.assign(R.symbol, sym, { on: true }); refresh(true); } catch { toast('Could not load that icon'); } };
+          res.append(b);
+        }
+      } catch { res.innerHTML = '<p class="note">Icon search needs a connection</p>'; }
+    };
+    q.lastChild.onclick = go; qi.onkeydown = e => { if (e.key === 'Enter') go(); };
+    box.append(q, res);
+    const up = el('<button class="btn">Upload your own SVG</button>');
+    up.onclick = () => { const i = el('<input type="file" accept=".svg,image/svg+xml">'); i.onchange = async () => { const sym = svgToSymbol(await i.files[0].text(), i.files[0].name.replace(/\.svg$/i, '')); if (!sym) { toast('No shapes found in that SVG'); return; } commit('Uploaded a symbol'); Object.assign(R.symbol, sym, { on: true }); refresh(true); }; i.click(); };
+    box.append(up);
+  },
+  details(box) {
+    head(box, 'Details', 'Small marks that make it feel made');
     h4(box, 'Decor', 'Fills the empty space');
     togglec(box, 'Show decor', 'decor.on');
     if (R.decor.on) {
@@ -351,25 +539,6 @@ const PANELS = {
     sg.onclick = () => { commit('Suggested details'); const cur = JSON.stringify(R.details.items), opts = DETAIL_PAIRS.filter(p => JSON.stringify(p) !== cur); R.details.items = [...pick(opts)]; refresh(true); };
     box.append(sg);
     if (R.details.items.some(i => i === 'label')) { const f = el('<div class="field"><input class="txt" placeholder="Label, for example No. 07" aria-label="Label"></div>'), i = f.firstChild; i.value = R.details.label; i.onfocus = () => commit('Changed label'); i.oninput = () => { R.details.label = i.value; refresh(); }; box.append(f); }
-
-    h4(box, 'Icons', 'Lucide and Tabler, open licence');
-    const q = el('<div class="row2"><input class="txt" placeholder="Search icons, for example rocket" aria-label="Search icons"><button class="btn">Search</button></div>'), qi = q.firstChild, res = el('<div class="icons"></div>');
-    const go = async () => {
-      res.innerHTML = '<p class="note">Searching</p>';
-      try {
-        const names = await searchIcons(qi.value); res.innerHTML = names.length ? '' : '<p class="note">No icons found</p>';
-        for (const n of names) {
-          const b = el(`<button title="${esc(n)}" aria-label="${esc(n)}"><img alt="" width="22" height="22" src="https://api.iconify.design/${n.replace(':', '/')}.svg?color=%23e8e8ea"></button>`);
-          b.onclick = async () => { try { const sym = await loadIcon(n); commit('Changed symbol'); Object.assign(R.symbol, sym, { on: true }); refresh(true); } catch { toast('Could not load that icon'); } };
-          res.append(b);
-        }
-      } catch { res.innerHTML = '<p class="note">Icon search needs a connection</p>'; }
-    };
-    q.lastChild.onclick = go; qi.onkeydown = e => { if (e.key === 'Enter') go(); };
-    box.append(q, res);
-    const up = el('<button class="btn">Upload your own SVG</button>');
-    up.onclick = () => { const i = el('<input type="file" accept=".svg,image/svg+xml">'); i.onchange = async () => { const sym = svgToSymbol(await i.files[0].text(), i.files[0].name.replace(/\.svg$/i, '')); if (!sym) { toast('No shapes found in that SVG'); return; } commit('Uploaded a symbol'); Object.assign(R.symbol, sym, { on: true }); refresh(true); }; i.click(); };
-    box.append(up);
   },
   layout(box) {
     head(box, 'Layout', 'One click looks, then the paper they sit on');
@@ -393,8 +562,8 @@ const PANELS = {
     box.append(tg);
     if (R.texture.kind !== 'none') { field(box, 'Strength', 'texture.amount'); selectc(box, 'Blend', 'texture.blend', [['under', 'Under everything'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['source-over', 'Cover']]); }
   },
-  ideas(box) {
-    head(box, 'Ideas', 'Type a title, pick a mood, get a good start');
+  ideas(box, inside) {
+    if (inside) h4(box, 'From your title', 'Type a title, pick a mood'); else head(box, 'Ideas', 'Type a title, pick a mood, get a good start');
     const ask = el(`<div class="ask"><textarea id="q" spellcheck="false" aria-label="Post title"></textarea><input id="qcat" placeholder="Category, for example Cryptography" aria-label="Category"><input id="qnote" placeholder="Note for AI, for example calm and minimal" aria-label="Note for AI"><div class="row"><span class="sp"></span><button class="ai" id="aiBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Ask AI</button><button class="go" id="goBtn">Suggest</button></div></div>`);
     box.append(ask);
     const q = ask.querySelector('#q'), qc = ask.querySelector('#qcat'), qn = ask.querySelector('#qnote');
@@ -446,8 +615,8 @@ const PANELS = {
       }
       box.append(sw);
     }
-    h4(box, 'Mood board', 'Colours only, the image is not used');
-    const mb = el('<button class="drop-z"><b>Take colours from an image</b>drop or paste a pin or screenshot</button>');
+    h4(box, 'Look from an image', 'The image itself is not used');
+    const mb = el('<button class="drop-z"><b>Take the look of an image</b>drop or paste a pin or screenshot</button>');
     mb.onclick = () => { const i = el('<input type="file" accept="image/*">'); i.onchange = () => mood(i.files[0]); i.click(); };
     mb.ondragover = e => e.preventDefault(); mb.ondrop = e => { e.preventDefault(); e.stopPropagation(); mood(e.dataTransfer.files[0]); };
     box.append(mb);
@@ -506,20 +675,30 @@ const PANELS = {
     box.append(g);
   },
   text(box) {
-    head(box, 'Text', 'Most covers look best without it');
+    layerHead(box, 'Text', 'Type pairs picked by hand, or any Google font', 'text');
     togglec(box, 'Show text', 'text.on');
     if (!R.text.on) return;
+    togglec(box, 'Small line above', 'text.kicker');
     segc(box, 'Says', 'text.source', [['title', 'Title'], ['category', 'Category'], ['series', 'Series'], ['custom', 'Own']], refs.drawer, () => rebuild = true);
     if (R.text.source === 'custom') { const f = el('<div class="field"><input class="txt" placeholder="Your words"></div>'), i = f.firstChild; i.value = R.text.custom; i.onfocus = () => commit('Changed text'); i.oninput = () => { R.text.custom = i.value; refresh(); }; box.append(f); }
-    h4(box, 'Font', 'Hover to preview');
-    const fl = el('<div class="fonts"></div>');
-    for (const name of Object.keys(FONTS)) {
-      const b = el(`<button style="font-family:'${name}'">${name}</button>`);
-      b.onclick = () => { commit('Changed font'); R.text.font = name; refresh(); };
-      b.onmouseenter = () => { preview = { ...R, text: { ...R.text, font: name } }; draw(); }; b.onmouseleave = () => { preview = null; draw(); };
-      refs.drawer.push(() => b.classList.toggle('on', R.text.font === name)); fl.append(b);
+    h4(box, 'Type pairs', 'Your title in each');
+    const pc = el('<div class="chips"></div>');
+    for (const c of Object.keys(PAIRS)) { const b = el(`<button class="chip${c === pairTab ? ' on' : ''}">${c}</button>`); b.onclick = () => { pairTab = c; refresh(true); }; pc.append(b); }
+    box.append(pc);
+    const pg = el('<div class="grid"></div>');
+    for (const p of PAIRS[pairTab]) {
+      const [f, w, k] = p, b = card(() => ({ ...lite(R), text: { ...R.text, font: f, w, kfont: k, kicker: R.text.kicker || !!R.cat } }), f, '+ ' + k, { onPick: () => applyPair(p) });
+      refs.drawer.push(() => b.classList.toggle('on', R.text.font === f && R.text.kfont === k)); pg.append(b);
     }
-    box.append(fl);
+    box.append(pg);
+    const rec = load('slate:recentFonts', []);
+    if (rec.length) {
+      h4(box, 'Recently used');
+      const rc = el('<div class="chips"></div>');
+      for (const [f, w] of rec) { const b = el(`<button class="chip" style="font-weight:${w}">${esc(f)}</button>`); loadFont(f, w).then(() => b.style.fontFamily = `"${f}"`).catch(() => {}); b.onclick = () => setFont(f, w); rc.append(b); }
+      box.append(rc);
+    }
+    fontBrowser(box);
     textFields(box, refs.drawer);
   },
   effects(box) {
@@ -589,6 +768,24 @@ const PANELS = {
     box.append(el(`<p class="note">AI tools like Claude Code can connect and edit the cover with you. ${bridgeState()}</p>`));
     const br = window.slate.bridge;
     if (br) { const f = el('<div class="tg"><span>Let AI tools connect</span><button class="sw2" aria-label="Let AI tools connect"></button></div>'), b = f.lastChild; b.classList.toggle('on', br.wanted()); b.onclick = () => { br.allow(!br.wanted()); b.classList.toggle('on', br.wanted()); }; box.append(f); }
+    h4(box, 'Brand kit', 'Set once, every Look uses it');
+    const bk = el(`<div class="brand"><span class="bsw">${brand.colours ? ['bg', 'bg2', 'line', 'acc'].map(k => `<i style="background:${brand.colours[k]}"></i>`).join('') : '<small>No colours yet</small>'}</span><small>${brand.font ? esc(brand.font.font) : 'No fonts yet'}</small><small>${brand.logo ? 'Logo set' : 'No logo yet'}</small></div>`);
+    box.append(bk);
+    const saveBrand = (b, msg) => { brand = b; store('slate:brand', brand); toast(msg); refresh(true); };
+    const r1 = el('<div class="row2"><button class="btn">Use these colours</button><button class="btn">Use these fonts</button></div>');
+    r1.firstChild.onclick = () => { const t = themeOf(R); saveBrand({ ...brand, colours: { bg: t.bg, bg2: t.bg2, line: t.line, acc: t.acc } }, 'Brand colours saved'); };
+    r1.lastChild.onclick = () => saveBrand({ ...brand, font: { font: R.text.font, w: R.text.w, kfont: R.text.kfont } }, 'Brand fonts saved');
+    box.append(r1);
+    const lg = el(`<button class="btn">${brand.logo ? 'Remove logo' : 'Upload logo, SVG'}</button>`);
+    lg.onclick = () => { if (brand.logo) return saveBrand({ ...brand, logo: null }, 'Logo removed'); const i = el('<input type="file" accept=".svg,image/svg+xml">'); i.onchange = async () => { const sym = svgToSymbol(await i.files[0].text(), 'logo'); if (!sym) return toast('No shapes found in that SVG'); saveBrand({ ...brand, logo: sym }, 'Logo saved'); }; i.click(); };
+    box.append(lg);
+    const bt = el('<div class="tg"><span>Use my brand in Looks</span><button class="sw2" aria-label="Use my brand in Looks"></button></div>');
+    bt.lastChild.classList.toggle('on', brand.on); bt.lastChild.onclick = () => saveBrand({ ...brand, on: !brand.on }, brand.on ? 'Brand off' : 'Brand on');
+    box.append(bt);
+    h4(box, 'Taste', 'Learned in this browser only');
+    const words = liked(taste);
+    box.append(el(`<p class="note">${words.length ? 'You like ' + words.map(esc).join(', ') : 'Nothing learned yet'}</p>`));
+    const rt = el('<button class="btn">Reset taste</button>'); rt.onclick = () => { for (const k of Object.keys(taste)) delete taste[k]; store('slate:taste', taste); toast('Taste reset'); refresh(true); }; box.append(rt);
     h4(box, 'Help');
     const t = el('<button class="btn">Show the first tip again</button>'); t.onclick = () => { localStorage.removeItem('slate:tip'); $('tip').hidden = false; }; box.append(t);
   },
@@ -600,6 +797,35 @@ function textFields(box, arr) {
   togglec(box, 'Capitals', 'text.upper', arr);
   segc(box, 'Align', 'text.align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], arr);
   segc(box, 'Colour', 'text.color', [['ink', 'Ink'], ['acc', 'Accent'], ['line', 'Lines']], arr);
+}
+// every Google font, each row set in its own face with your title, like Fonts In Use shows type in real work
+const CATS = [['', 'All'], ['serif', 'Serif'], ['sans-serif', 'Sans'], ['display', 'Display'], ['handwriting', 'Handwriting'], ['monospace', 'Mono']];
+function fontBrowser(box) {
+  h4(box, 'All Google fonts', 'Free, loaded when you see them');
+  const q = el('<input class="txt" placeholder="Search fonts, for example grotesk" aria-label="Search fonts">'); q.value = fontQ;
+  const cs = el('<div class="chips"></div>'), list = el('<div class="flist"><p class="note">Loading the font list</p></div>'), moreB = el('<button class="btn">More fonts</button>');
+  for (const [k, l] of CATS) { const b = el(`<button class="chip${fontCat === k ? ' on' : ''}">${l}</button>`); b.onclick = () => { fontCat = k; fontN = 40; refresh(true); }; cs.append(b); }
+  box.append(q, cs, list, moreB);
+  const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; io.unobserve(e.target); const { f, w } = e.target.dataset; loadFont(f, +w).then(() => e.target.lastChild.style.fontFamily = `"${f}"`).catch(() => {}); }), { root: drawer, rootMargin: '200px' });
+  const sample = esc((R.title || 'The quick brown fox').slice(0, 42));
+  let timer;
+  const paint = all => {
+    const t = fontQ.trim().toLowerCase(), picked = new Set(ALL_PAIRS.flatMap(p => [p[0], p[2]]));
+    // picked fonts first when nothing is typed, then A to Z
+    const hits = all.filter(f => (!fontCat || f[2] === fontCat) && (!t || f[0].toLowerCase().includes(t))).sort((a, b) => t ? 0 : picked.has(b[0]) - picked.has(a[0]));
+    list.innerHTML = hits.length ? '' : '<p class="note">No fonts found</p>';
+    for (const [f, , cat, ws] of hits.slice(0, fontN)) {
+      const w = [...ws].sort((a, b) => Math.abs(a - 600) - Math.abs(b - 600))[0];
+      const b = el(`<button class="frow${R.text.font === f ? ' on' : ''}" data-f="${esc(f)}" data-w="${w}"><small>${esc(f)} <i>${CATS.find(c => c[0] === cat)?.[1] || cat}</i></small><span style="font-weight:${w}">${sample}</span></button>`);
+      b.onclick = () => setFont(f, w); list.append(b); io.observe(b);
+    }
+    moreB.hidden = hits.length <= fontN; moreB.textContent = `More fonts, ${hits.length - fontN} left`;
+  };
+  fontList().then(all => {
+    paint(all);
+    q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { fontQ = q.value; fontN = 40; paint(all); }, 150); };
+    moreB.onclick = () => { fontN += 40; paint(all); };
+  }).catch(() => { list.innerHTML = '<p class="note">The font list needs a connection</p>'; moreB.hidden = true; });
 }
 
 /* ---------- context toolbar + popovers ---------- */
@@ -685,7 +911,7 @@ async function addPhotos(files) {
     R.photos.push({ id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit: f.credit || '', fill: false });
     sel = 'photo:' + id;
   }
-  if (panel !== 'photos') setPanel('photos'); else refresh(true);
+  if (!inPanel('photos')) setPanel('photos'); else refresh(true);
 }
 function removeSel() {
   if (sel.startsWith('sticker:')) { commit('Deleted a sticker'); R.stickers.splice(+sel.slice(8), 1); sel = 'art'; refresh(true); return; }
@@ -943,13 +1169,17 @@ async function saveToSite() {
 async function mood(file) {
   if (!file?.type?.startsWith('image/')) return;
   let bmp; try { bmp = await createImageBitmap(file); } catch { toast('Could not read that image'); return; }
-  const m = moodFrom(bmp); commit('Colours from an image'); R.custom = m.colours; R.art.side = m.side; placeSymbol(R); refresh(true); toast('Colours taken from the image');
+  const m = moodFrom(bmp); commit('Look from an image'); R.custom = m.colours; R.art.side = m.side; placeSymbol(R);
+  // light images get quiet paper and a serif; dark ones get grain and a soft glow
+  if (m.colours.light) { R.texture = { kind: 'paper', amount: .45, blend: 'multiply' }; R.finish.grain = .15; R.gl.fx = 'none'; if (R.text.on) Object.assign(R.text, { font: 'Fraunces', w: 600, kfont: 'Inter' }); }
+  else { R.texture.kind = 'none'; R.finish.grain = .35; R.gl = { ...R.gl, fx: 'bloom', amount: .3 }; if (R.text.on) Object.assign(R.text, { font: 'Space Grotesk', w: 600, kfont: 'IBM Plex Mono' }); }
+  refresh(true); toast('Look taken from the image');
 }
 // paste an image: colours on the Colours panel, a photo anywhere else
 document.addEventListener('paste', e => {
   if (e.target.closest?.('input, textarea')) return;
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return;
-  e.preventDefault(); panel === 'colours' ? mood(f) : addPhotos([f]);
+  e.preventDefault(); inPanel('colours') ? mood(f) : addPhotos([f]);
 });
 
 /* ---------- keyboard ---------- */
@@ -964,6 +1194,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'c') shuffle('C');
   else if (k === 's') shuffle('S');
   else if (k === 'f') toggleFav();
+  else if (k === 'b' && beforeLook && !e.repeat) { preview = beforeLook; draw(); }
   else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'art') { sel = 'art'; refresh(true); } }
   else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker())) removeSel();
   else if (k.startsWith('arrow')) {
@@ -974,6 +1205,8 @@ document.addEventListener('keydown', e => {
     refresh();
   }
 });
+
+document.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'b' && preview === beforeLook && beforeLook) { preview = null; draw(); } });
 
 /* ---------- tip + toast ---------- */
 function hideTip() { if (!$('tip').hidden) { $('tip').hidden = true; localStorage.setItem('slate:tip', '1'); } }

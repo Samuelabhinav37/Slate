@@ -8,6 +8,10 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 
 ## What is in it
 
+- **Four layers.** Every cover is a Base (what fills the frame), a Subject (your photo, symbol or stickers), Text and a Finish (details, effects, grain). Each layer has its own Shuffle, so you can keep the text and only try new bases.
+- **For you.** 16 Looks, whole covers with a name like *Night sky*, *Swiss editorial* or *Riso poster*, filled with your title and photos. Hover to preview, click to use, *More like this* on any card. A strength slider runs from 0 to 200%, and holding B shows the cover before the Look. *Make another like this* puts your last saved cover's look on a new title.
+- **Try styles.** Your cover in one Look at a time. Arrow keys skip, like or find more like it, Enter uses it, G shows a grid.
+- **Taste.** Downloads, hearts, picks and skips teach Slate what you like, so For you puts those Looks first and still mixes in something new. It stays in this browser, fades over about a month, and Settings shows what it learned with a reset.
 - **Make.** Pick what the cover is for (blog post, social, dev platforms, newsletter, video, store, print or a custom size). Every size is redrawn sharp from one design. Tall sizes turn the layout on their own, and you can nudge one size without touching the rest (*Reset to master* undoes it). The **Sizes** tab shows them all.
 - **Ideas.** Six starting covers from your title and moods, made offline. **Ask AI** gets six more from Claude (needs your own API key, see below).
 - **29 styles.** Lines, shapes, patterns, networks, gradient bars and five new ones to try (Truchet, cells, woodcut, halftone field, dither gradient), each with live previews and a compare strip of 12 styles along the bottom.
@@ -15,8 +19,9 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 - **Photos.** Up to 3 per cover, pasted, dropped or found on Wikimedia Commons (open licences only, the credit goes into the front matter). 23 effects, plus adjust (brightness, contrast, saturation, black and white), crop and flip, fill the cover, shapes, corners, border, shadow and blends.
 - **Elements.** Stickers (stars, tape, clips, stamps, hand-drawn marks) with outline and shadow, scatter, Decor (stars and dust that fill the empty space), Details (ruler frame, crosshair, mono label, dot grid, magazine edges, up to 2), and icon search from Lucide and Tabler or your own SVG.
 - **Layout.** Crossword and scrapbook looks in one click, and textures drawn by Slate (paper, kraft, newsprint, riso, photocopy, folds, torn edge).
-- **Mood board.** Paste or drop any image on the Colours panel to take its colours. The image itself is never used.
-- **Text.** Optional, with 11 fonts.
+- **Look from an image.** Paste or drop any image on the Colour tab to take its colours, side, paper and type. The image itself is never used.
+- **Text.** Hand-picked type pairs (Editorial, Technical, Bold, Warm, Classic, Handwritten, Retro) shown on your own cover, a small line above the title, and every Google font with your title set in each, loaded from Fontsource only when you see it. Titles shrink to fit, keep a 5% margin, and get a soft backing when the contrast is too low.
+- **Brand kit.** Save your colours, fonts and SVG logo once in Settings and every Look uses them.
 - **Effects.** One effect over the whole cover, light and glass effects drawn with WebGL (bloom, chromatic edge, liquid, ribbed glass, light beams, grain blur, lens), grain, paper, grunge, vignette, scanlines and frames.
 - **Motion.** Drift, zoom, turn, twinkle or pulse as a seamless loop, downloaded as MP4 or WebM.
 - **Scale bars.** Bottom moves, left moves up and down, right sets zoom or size, for whatever is selected. Double-click a bar to reset it.
@@ -32,6 +37,7 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 | C | Shuffle colours |
 | S | Shuffle shapes |
 | F | Save to My looks |
+| B (hold) | Compare with the cover before the last Look |
 | Arrows | Nudge (Shift for bigger steps) |
 | Delete | Remove the selected photo |
 | Esc | Back to the lines |
@@ -73,7 +79,7 @@ It is plain HTML and JavaScript with no build step:
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. Tests: `node ideas.test.mjs` (offline ideas) and `node export.test.mjs` (ZIP and PDF writers).
+Then open http://localhost:8000. Tests: `node ideas.test.mjs` (offline ideas), `node export.test.mjs` (ZIP and PDF writers) and `node taste.test.mjs` (taste ranking).
 
 ## Fonts
 

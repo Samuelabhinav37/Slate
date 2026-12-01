@@ -2,6 +2,12 @@
 
 How to make Slate covers look premium, help people with no creative direction, and learn what each person likes.
 
+## Status, 2 December 2026
+
+Built on `feat/taste-2026-12`: steps 1 to 8. Choices made for the open questions: the rail changed now (For you, Make, Base, Subject, Text, Finish), fonts load from Fontsource, the style feed opens on a click, the UI stays on Inter.
+Fonts In Use showed that type reads best in real work, so every pair and font row is drawn on the person's own cover or title.
+Not built: a *New* label in the feed (needs the monthly style loop to date each Look), a popularity signal across people (needs a server), cropping or moving the kicker on its own, and one file per Look.
+
 ## Research, 2 December 2026
 
 What editors actually do, and what it changes in this plan.

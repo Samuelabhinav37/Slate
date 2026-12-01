@@ -518,16 +518,35 @@ function maskPath(c, m, x, y, w, h, rad = .12) {
 export function photoBox(P) { if (P.fill) return { x: 0, y: 0, w: W, h: H }; const w = W * P.scale, h = w * (P.aspect || .75); return { x: P.x * W - w / 2, y: P.y * H - h / 2, w, h }; }
 export function symbolBox(S) { const z = lerp(30, 220, S.size); return { x: S.x * W - z / 2, y: S.y * H - z / 2, w: z, h: z }; }
 
-/* text measured + wrapped; returns lines and box */
-export function textLayout(c, T, text) {
-  const size = lerp(24, 110, T.size), f = FONTS[T.font] || FONTS.Inter;
-  c.font = `${f.w} ${size}px "${T.font}"`; c.letterSpacing = `${T.tracking * size * .3}px`;
-  const maxW = W * lerp(.3, .9, T.width), words = (T.upper ? text.toUpperCase() : text).split(/\s+/), lines = []; let cur = '';
-  for (const w of words) { const s = cur ? cur + ' ' + w : w; if (c.measureText(s).width > maxW && cur) { lines.push(cur); cur = w; } else cur = s; }
-  if (cur) lines.push(cur);
+/* text measured + wrapped; returns lines and box. With fit on, the title shrinks to at most 3 lines and stays inside a 5% margin */
+const fontOf = T => FONTS[T.font] || { w: String(T.w || 600) };
+export function textLayout(c, T, text, kick = '') {
+  const f = fontOf(T), maxW = W * lerp(.3, .9, T.width), words = (T.upper ? text.toUpperCase() : text).split(/\s+/);
+  let size = lerp(24, 110, T.size), lines;
+  for (;;) {
+    c.font = `${f.w} ${size}px "${T.font}"`; c.letterSpacing = `${T.tracking * size * .3}px`;
+    lines = []; let cur = '';
+    for (const w of words) { const s = cur ? cur + ' ' + w : w; if (c.measureText(s).width > maxW && cur) { lines.push(cur); cur = w; } else cur = s; }
+    if (cur) lines.push(cur);
+    const tooWide = lines.some(l => c.measureText(l).width > W * .9);
+    if (T.fit === false || size < 20 || (lines.length <= 3 && !tooWide && size * lines.length * 1.2 < H * .7)) break;
+    size *= .92;
+  }
   const lh = size * lerp(.95, 1.4, T.leading), bw = Math.max(...lines.map(l => c.measureText(l).width), 10), bh = lh * lines.length;
-  const x = T.align === 'left' ? T.x * W : T.align === 'right' ? T.x * W - bw : T.x * W - bw / 2, y = T.y * H - bh / 2;
-  return { lines, size, lh, x, y, w: bw, h: bh, f };
+  const ks = kick ? Math.max(11, size * .24) : 0, kh = kick ? ks * 2.1 : 0;
+  let x = T.align === 'left' ? T.x * W : T.align === 'right' ? T.x * W - bw : T.x * W - bw / 2, y = T.y * H - bh / 2;
+  if (T.fit !== false) { const m = Math.min(W, H) * .05; x = clamp(x, m, Math.max(m, W - m - bw)); y = clamp(y, m + kh, Math.max(m + kh, H - m - bh)); }
+  return { lines, size, lh, x, y, w: bw, h: bh, f, kick, ks, kh };
+}
+const relLum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+// average luminance of what is already drawn under a box (device pixels, sampled)
+function lumUnder(ctx, x, y, w, h) {
+  try {
+    const k = ctx.getTransform().a, d = ctx.getImageData(Math.max(0, x * k), Math.max(0, y * k), Math.max(1, w * k), Math.max(1, h * k)).data;
+    let s = 0, n = 0; const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+    for (let i = 0; i < d.length; i += 4 * 7) { s += .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); n++; }
+    return n ? s / n : null;
+  } catch { return null; }   // a tainted canvas cannot be read: skip the check
 }
 
 /* ---------- the whole cover ---------- */
@@ -596,12 +615,28 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     ctx.strokeStyle = t[S.color]; ctx.lineWidth = lerp(.8, 2.6, S.stroke); ctx.lineCap = ctx.lineJoin = 'round';
     ctx.shadowColor = t.line; ctx.shadowBlur = 20 * S.glow; ctx.lineWidth *= vb / 24; ctx.stroke(new Path2D(ICONS[S.icon] ?? S.d ?? '')); ctx.restore();
   }
+  // light and glass run under the text, so titles stay sharp and readable
+  if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); ctx.restore(); }
   // 5. text
   const T = R.text;
   if (T.on) {
     const txt = T.source === 'title' ? R.title : T.source === 'category' ? R.cat : T.source === 'series' ? (R.series || R.cat) : T.custom;
-    const L = textLayout(ctx, T, txt || ' ');
-    ctx.save(); ctx.font = `${L.f.w} ${L.size}px "${T.font}"`; ctx.letterSpacing = `${T.tracking * L.size * .3}px`; ctx.textBaseline = 'top'; ctx.fillStyle = t[T.color];
+    const kick = T.kicker ? (T.source === 'category' ? R.series : R.cat) || '' : '';
+    const L = textLayout(ctx, T, txt || ' ', kick), ink = t[T.color];
+    // contrast check (WCAG 4.5 to 1): when the text would be hard to read, lay a soft scrim under it
+    if (T.scrim !== 'off') {
+      const pad = L.size * .7, bg = lumUnder(ctx, L.x, L.y - L.kh, L.w, L.h + L.kh), li = relLum(ink);
+      if (bg != null && (Math.max(bg, li) + .05) / (Math.min(bg, li) + .05) < 4.5) {
+        ctx.save(); ctx.filter = `blur(${pad * .7}px)`; ctx.fillStyle = li > .4 ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.62)';
+        ctx.beginPath(); ctx.roundRect(L.x - pad * .6, L.y - L.kh - pad * .5, L.w + pad * 1.2, L.h + L.kh + pad, pad * .6); ctx.fill(); ctx.restore();
+      }
+    }
+    if (kick) {
+      ctx.save(); ctx.font = `500 ${L.ks}px "${T.kfont || 'Inter'}"`; ctx.letterSpacing = `${L.ks * .18}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink; ctx.globalAlpha = .78;
+      const kw = ctx.measureText(kick.toUpperCase()).width, kx = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - kw : L.x + (L.w - kw) / 2;
+      ctx.fillText(kick.toUpperCase(), kx, L.y - L.kh); ctx.restore();
+    }
+    ctx.save(); ctx.font = `${L.f.w} ${L.size}px "${T.font}"`; ctx.letterSpacing = `${T.tracking * L.size * .3}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink;
     L.lines.forEach((l, i) => { const lwid = ctx.measureText(l).width; const x = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - lwid : L.x + (L.w - lwid) / 2; ctx.fillText(l, x, L.y + i * L.lh + (L.lh - L.size) / 2); });
     ctx.restore();
   }
@@ -626,7 +661,6 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     const out = treated(snap, { id: 'fx', treat: F.fx, amount: F.fxAmount, contrast: 0, bright: 0, invert: 0, nocache: true }, ft, cvs.width, cvs.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
-  if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); }
   if (!thumb && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
     let blot = 0;
@@ -653,7 +687,7 @@ export function defaultRecipe(title, cat) {
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],
     symbol: { on: true, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
-    text: { on: false, source: 'title', custom: '', font: 'Cormorant', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
+    text: { on: false, source: 'title', custom: '', font: 'Cormorant', w: 600, kicker: false, kfont: 'Inter', fit: true, scrim: 'auto', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
     finish: { grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
   };
 }
