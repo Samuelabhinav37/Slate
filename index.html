@@ -33,13 +33,16 @@
 </header>
 
 <aside class="drawer" id="drawer"></aside>
+<button class="dclose" id="dclose" aria-label="Close panel" title="Close panel">×</button>
 
 <main class="stage" id="stage">
   <div class="ctx" id="ctx"></div>
   <div class="pop" id="pop" hidden></div>
   <div class="board" id="board">
     <canvas id="cv" width="1200" height="630" aria-label="Cover preview"></canvas>
-    <div class="selbox" id="selbox"><i></i><i></i><i></i><i></i><b class="rot" id="rot" title="Turn (Shift snaps to 15°)"></b></div>
+    <div class="selbox" id="selbox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i data-h="w" class="sd"></i><i data-h="e" class="sd"></i><u></u><u></u><u></u><u></u></div><span class="selsz" id="sz"></span>
+    <div class="hoverbox" id="hoverbox"></div><div class="marq" id="marq"></div>
+    <button class="bglabel" id="bgLabel" title="Select the background (Shift+Enter)">Background</button>
     <div class="guide x" id="gx"></div><div class="guide y" id="gy"></div>
     <div class="hdr" id="hdr"><div class="glass"><small id="hcat"></small><h1 id="htitle"></h1><p>October 2, 2026, 6 min read</p></div></div>
     <div class="drop">Drop up to 3 photos</div>
@@ -49,12 +52,12 @@
     <div class="tip" id="tip" hidden>Drag to move, double-click text to type, Ctrl + scroll to zoom <button id="tipX" aria-label="Close tip">×</button></div>
   </div>
   <div class="sizesv" id="sizesv" hidden></div>
-  <div class="addm" id="addMenu" hidden>
+  
+  <div class="hint"><div class="addm" id="addMenu" hidden>
     <button data-add="heading">Heading <kbd>T</kbd></button><button data-add="subheading">Subheading</button><button data-add="body">Body text</button>
     <span class="d"></span>
     <button data-add="rect">Rectangle <kbd>R</kbd></button><button data-add="ellipse">Circle <kbd>O</kbd></button><button data-add="line">Line <kbd>L</kbd></button><button data-add="arrow">Arrow</button>
-  </div>
-  <div class="hint"><button class="addb" id="addBtn">+ Add</button><span><kbd>Double-click</kbd> type</span><span><kbd>Space</kbd> shuffle</span><span><kbd>Ctrl</kbd> + <kbd>Scroll</kbd> zoom</span><span class="dim" id="size">1200 × 630</span><button class="linkb" id="resetSize" hidden>Reset to master</button><span class="zoomc"><button id="zOut" aria-label="Zoom out">−</button><button id="zPct" title="Fit (Ctrl+0)">100%</button><button id="zIn" aria-label="Zoom in">+</button></span></div>
+  </div><button class="addb" id="addBtn">+ Add</button><button class="tog" id="cmpDock">Compare</button><span><kbd>Double-click</kbd> type</span><span><kbd>Space</kbd> shuffle</span><span><kbd>Ctrl</kbd> + <kbd>Scroll</kbd> zoom</span><span class="dim" id="size">1200 × 630</span><button class="linkb" id="resetSize" hidden>Reset to master</button><span class="zoomc"><button id="zOut" aria-label="Zoom out">−</button><button id="zPct" title="Fit (Ctrl+0)">100%</button><button id="zIn" aria-label="Zoom in">+</button></span></div>
   <section class="compare" id="compare">
     <button class="lbl" id="cmpT"><b>Compare styles</b><span id="cmpS">Same cover, different looks</span></button>
     <div class="strip" id="strip"></div>

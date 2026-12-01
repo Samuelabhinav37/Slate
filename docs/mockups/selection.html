@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slate selection mockup</title>
+<style>
+@font-face{font-family:Inter;src:url(../../fonts/inter-latin.woff2) format('woff2');font-weight:100 900}
+:root{--hi:#4c8dff;--bg:#0c0c0e;--p:#141417;--ln:rgba(255,255,255,.08);--tx:#ececef;--dim:#a1a1aa;--faint:#6b6b74}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 Inter,system-ui,sans-serif;padding:40px}
+h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:0 0 4px}p{margin:0;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;margin-top:30px}
+.cell .note{margin:12px 0 0;color:var(--dim);font-size:13px}
+.cell .note b{color:var(--tx);font-weight:600}
+.stage{position:relative;padding:44px 40px 50px;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.05) 1px,transparent 0) 0 0/22px 22px;border:1px solid var(--ln);border-radius:14px}
+.cover{position:relative;aspect-ratio:1.905;border-radius:4px;overflow:visible;background:linear-gradient(135deg,#0b1a6b,#2747d6)}
+.cover .lines{position:absolute;inset:0;border-radius:4px;background:repeating-linear-gradient(170deg,transparent 0 13px,rgba(255,255,255,.18) 13px 14px);mask:linear-gradient(90deg,transparent 25%,#000 70%)}
+.kick{position:absolute;left:8%;top:34%;font-size:10px;letter-spacing:.18em;font-weight:600;color:rgba(255,255,255,.8)}
+.title{position:absolute;left:8%;top:41%;font:700 34px/1.05 Georgia,serif;color:#fff}
+.icon{position:absolute;right:15%;top:58%;width:40px;height:40px}
+.shape{position:absolute;left:58%;top:14%;width:16%;aspect-ratio:1;border-radius:50%;background:#ffcf5c}
+.label{position:absolute;left:0;top:-22px;font-size:11.5px;color:var(--faint)}
+.label.on{color:var(--hi)}
+/* Figma style states */
+.hover{outline:1px solid var(--hi);outline-offset:2px}
+.sel{position:absolute;border:1.5px solid var(--hi);pointer-events:none}
+.sel i{position:absolute;width:8px;height:8px;background:#fff;border:1.5px solid var(--hi);border-radius:1px}
+.sel i:nth-child(1){left:-5px;top:-5px}.sel i:nth-child(2){right:-5px;top:-5px}.sel i:nth-child(3){left:-5px;bottom:-5px}.sel i:nth-child(4){right:-5px;bottom:-5px}
+.sel .sz{position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);background:var(--hi);color:#fff;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.sel.side i:nth-child(5),.sel.side i:nth-child(6){top:50%;margin-top:-5px;height:10px;width:6px}
+.sel.side i:nth-child(5){left:-4px}.sel.side i:nth-child(6){right:-4px}
+.caret{display:inline-block;width:2px;height:30px;background:#fff;vertical-align:-4px;animation:b 1s steps(1) infinite}
+@keyframes b{50%{opacity:0}}
+.hl{background:rgba(76,141,255,.45)}
+.cur{position:absolute;width:16px;height:16px}
+.marq{position:absolute;border:1px solid var(--hi);background:rgba(76,141,255,.12)}
+.bar{position:absolute;left:50%;top:-38px;transform:translateX(-50%);display:flex;gap:2px;padding:4px;background:rgba(24,24,28,.95);border:1px solid rgba(255,255,255,.12);border-radius:10px;font-size:12px;white-space:nowrap;z-index:2}
+.bar span{padding:5px 9px;border-radius:7px;color:var(--dim)}.bar span.t{color:var(--tx);font-weight:600}
+.bar .dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+/* full layout */
+.app{display:grid;grid-template-columns:64px 0 1fr;height:420px;border:1px solid var(--ln);border-radius:14px;overflow:hidden;margin-top:14px}
+.app.open{grid-template-columns:64px 250px 1fr}
+.rail{background:#101013;border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:16px;font-size:10px;color:var(--faint)}
+.rail div{width:40px;height:40px;border-radius:10px;display:grid;place-items:center}.rail div.on{background:rgba(255,255,255,.08);color:var(--tx)}
+.drawer{background:var(--p);border-right:1px solid var(--ln);overflow:hidden;padding:16px;position:relative}
+.drawer .x{position:absolute;right:12px;top:12px;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--dim);background:rgba(255,255,255,.05)}
+.main{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.05) 1px,transparent 0) 0 0/22px 22px}
+.main .cover{width:min(68%,560px);margin-bottom:40px}
+.app:not(.open) .drawer{padding:0;border:0}
+.dock{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:5px;border:1px solid rgba(255,255,255,.12);border-radius:11px;background:rgba(20,20,24,.9);font-size:12px;color:var(--dim)}
+.dock span{padding:5px 10px;border-radius:7px}.dock .add{background:var(--tx);color:#111;font-weight:600}.dock .tog{border:1px solid rgba(255,255,255,.12)}
+.dock .tog.on{color:var(--tx);background:rgba(255,255,255,.08)}
+.k{font-size:11px;color:var(--faint);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:0 4px}
+ul{margin:8px 0 0;padding-left:18px;color:var(--dim);font-size:13px}li{margin:3px 0}li b{color:var(--tx)}
+</style></head><body>
+<h1>Selection, the Figma way</h1>
+<p>Proposal for Slate. One look for every kind of thing: text, icon, shape, photo and the background.</p>
+
+<div class="grid">
+  <div class="cell">
+    <div class="stage">
+      <div class="cover"><div class="label">Background</div><div class="lines"></div>
+        <div class="kick">CRYPTOGRAPHY</div><div class="title hover">Two-Key Lock</div>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M18 12v3M21 12v2"/></svg>
+        <div class="shape"></div>
+      </div>
+    </div>
+    <p class="note"><b>1. Hover.</b> A thin blue outline shows what a click would pick. No handles, no toolbar, nothing moves.</p>
+  </div>
+
+  <div class="cell">
+    <div class="stage">
+      <div class="cover"><div class="label">Background</div><div class="lines"></div>
+        <div class="kick">CRYPTOGRAPHY</div><div class="title">Two-Key Lock</div>
+        <div class="sel side" style="left:7.4%;top:39.5%;width:43%;height:17%"><i></i><i></i><i></i><i></i><i></i><i></i><span class="sz">Title · 512 × 80</span></div>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M18 12v3M21 12v2"/></svg>
+        <div class="shape"></div>
+        <div class="bar"><span class="t">Text</span><span>Fraunces ▾</span><span>48</span><span><span class="dot" style="background:#fff"></span>Colour</span><span>Align</span><span>⋯</span></div>
+      </div>
+    </div>
+    <p class="note"><b>2. Text selected.</b> One click. Small square corner handles scale it, side handles change how wide it wraps. The blue tag underneath names it and gives its size. The toolbar shows only what text needs.</p>
+  </div>
+
+  <div class="cell">
+    <div class="stage">
+      <div class="cover"><div class="label">Background</div><div class="lines"></div>
+        <div class="kick">CRYPTOGRAPHY</div><div class="title" style="outline:1.5px solid var(--hi);outline-offset:6px">Two-<span class="hl">Key</span> Lock<span class="caret"></span></div>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M18 12v3M21 12v2"/></svg>
+        <div class="shape"></div>
+      </div>
+    </div>
+    <p class="note"><b>3. Typing.</b> Double-click or <span class="k">Enter</span>. Handles go away, a caret appears and you can select words. <span class="k">Esc</span> stops typing and keeps the text selected. A second <span class="k">Esc</span> clears it.</p>
+  </div>
+
+  <div class="cell">
+    <div class="stage">
+      <div class="cover"><div class="label">Background</div><div class="lines"></div>
+        <div class="kick">CRYPTOGRAPHY</div><div class="title">Two-Key Lock</div>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M18 12v3M21 12v2"/></svg>
+        <div class="sel" style="right:14.2%;top:56.5%;width:44px;height:44px"><i></i><i></i><i></i><i></i><span class="sz">Icon</span></div>
+        <svg class="cur" style="right:11%;top:53%" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 12a7 7 0 0 1 12-5M17 3v4h-4"/></svg>
+        <div class="shape"></div>
+        <div class="bar" style="left:62%"><span class="t">Icon</span><span>Key ▾</span><span><span class="dot" style="background:#fff"></span>Colour</span><span>Line</span><span>Glow</span><span>⋯</span></div>
+      </div>
+    </div>
+    <p class="note"><b>4. Icon selected.</b> Same box as text, so every object feels the same. Hover just outside a corner and the cursor turns into a rotate arrow, like Figma, so there is no extra dot on a stick.</p>
+  </div>
+
+  <div class="cell">
+    <div class="stage">
+      <div class="cover" style="outline:1.5px solid var(--hi)"><div class="label on">Background</div><div class="lines"></div>
+        <div class="kick">CRYPTOGRAPHY</div><div class="title">Two-Key Lock</div>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M18 12v3M21 12v2"/></svg>
+        <div class="shape"></div>
+        <div class="bar"><span class="t">Background</span><span>Contours ▾</span><span><span class="dot" style="background:#2747d6"></span>Colour</span><span>Lines</span><span>Position</span><span>⋯</span></div>
+      </div>
+    </div>
+    <p class="note"><b>5. Background.</b> Click the <b>Background</b> label above the cover, like a Figma frame name, or press <span class="k">Shift</span> <span class="k">Enter</span> from anything. Only then does dragging move the lines.</p>
+  </div>
+
+  <div class="cell">
+    <div class="stage">
+      <div class="cover"><div class="label">Background</div><div class="lines"></div>
+        <div class="kick">CRYPTOGRAPHY</div><div class="title">Two-Key Lock</div>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M18 12v3M21 12v2"/></svg>
+        <div class="shape"></div>
+        <div class="marq" style="left:50%;top:8%;width:44%;height:72%"></div>
+      </div>
+    </div>
+    <p class="note"><b>6. Empty space.</b> A click clears the selection. A drag draws a box and picks everything it touches. <span class="k">Shift</span> click adds or removes one thing.</p>
+  </div>
+</div>
+
+<h2 style="margin-top:44px">Close what you are not using</h2>
+<p>Today the panel, the rulers, the compare strip and the tip are always open. Proposal:</p>
+<ul>
+  <li><b>Side panel closes.</b> Click the open icon in the rail again, or the × in the panel. The cover grows to fill the space.</li>
+  <li><b>Rulers go.</b> The Across, Down and Size bars are replaced by the handles and the size tag.</li>
+  <li><b>Compare styles starts closed.</b> A toggle in the bottom dock opens it.</li>
+  <li><b><span class="k">Ctrl</span> <span class="k">\</span> hides everything</b> but the cover, like Figma.</li>
+  <li><b>Each one remembers</b> how you left it.</li>
+</ul>
+<div class="app">
+  <div class="rail"><div>✦</div><div>▢</div><div>◇</div><div>▣</div><div>T</div><div>✧</div></div>
+  <div class="drawer"></div>
+  <div class="main">
+    <div class="cover"><div class="label">Background</div><div class="lines"></div><div class="kick">CRYPTOGRAPHY</div><div class="title" style="font-size:30px">Two-Key Lock</div><div class="shape"></div></div>
+    <div class="dock"><span class="add">+ Add</span><span class="tog">Compare</span><span>− 100% +</span></div>
+  </div>
+</div>
+<p class="note" style="margin-top:10px">Panel closed, rulers gone, compare closed: the cover gets the room.</p>
+</body></html>

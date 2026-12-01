@@ -34,7 +34,7 @@ const normalize = r => { const n = deepMerge(defaultRecipe(r.title || 'Untitled'
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 const assets = {};                         // photo id -> ImageBitmap (not saved)
-let R, sel = 'art', panel = load('slate:current', null) ? 'foryou' : 'make', size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
+let R, sel = 'none', many = [], panel = load('slate:current', null) ? 'foryou' : 'make', size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
 let suggestions = [], aiLooks = [], aiNote = '';
 const past = [], future = [];
 const moods = new Set(load('slate:moods', ['Dark']));
@@ -53,7 +53,10 @@ function start() {
 function commit(label) { if (playing) stopPlay(); past.push({ r: JSON.stringify(R), label }); if (past.length > 100) past.shift(); future.length = 0; }
 function undo() { const p = past.pop(); if (!p) return; if (lastPick && Date.now() - lastPick.t < 6e4) { learn('undo', lastPick.tags); lastPick = null; } future.push({ r: JSON.stringify(R), label: p.label }); R = JSON.parse(p.r); fixSel(); refresh(true); toast('Undid: ' + p.label); }
 function redo() { const f = future.pop(); if (!f) return; past.push({ r: JSON.stringify(R), label: f.label }); R = JSON.parse(f.r); fixSel(); refresh(true); toast('Redid: ' + f.label); }
-function fixSel() { if (!boxOf(sel) && sel !== 'art') sel = 'art'; }
+function fixSel() {
+  if (sel === 'many') { many = many.filter(id => boxOf(id)); if (many.length < 2) { sel = many[0] || 'none'; many = []; } return; }
+  if (sel !== 'art' && sel !== 'none' && !boxOf(sel)) sel = 'none';
+}
 
 /* ---------- drawing ---------- */
 let raf = 0, saveT = 0, rebuild = false;
@@ -391,10 +394,15 @@ const WHERE = { ideas: ['foryou'], styles: ['base', 'styles'], colours: ['base',
 const tabs = load('slate:tabs', { base: 'styles', subject: 'photos', finish: 'effects' });
 const inPanel = p => { const [to, tab] = WHERE[p] || [p]; return panel === to && (!tab || tabs[to] === tab); };
 function setPanel(p) {
+  if (document.body.classList.contains('nodrawer')) closeDrawer(false);
   const [to, tab] = WHERE[p] || [p]; if (tab) { tabs[to] = tab; store('slate:tabs', tabs); }
   panel = to; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === to)); refresh(true);
 }
-$('rail').onclick = e => { const b = e.target.closest('button[data-p]'); if (b) setPanel(b.dataset.p); };
+// clicking the open panel's icon again closes the panel, like Figma and VS Code
+function closeDrawer(on) { document.body.classList.toggle('nodrawer', on); store('slate:nodrawer', on); }
+$('rail').onclick = e => { const b = e.target.closest('button[data-p]'); if (!b) return; if (b.dataset.p === panel && !document.body.classList.contains('nodrawer')) closeDrawer(true); else setPanel(b.dataset.p); };
+$('dclose').onclick = () => closeDrawer(true);
+if (load('slate:nodrawer', false)) document.body.classList.add('nodrawer');
 
 function buildDrawer() {
   const keep = drawer.scrollTop; drawer.innerHTML = ''; refs.drawer = [];
@@ -497,7 +505,7 @@ const PANELS = {
     const sc = el('<div class="row2"><select class="sel" aria-label="Scatter where"><option value="corners">Corners</option><option value="photo">Around the photo</option><option value="all">Everywhere</option></select><button class="btn">Scatter stars</button></div>');
     sc.lastChild.onclick = () => { commit('Scattered stickers'); R.stickers.push(...scatter('star-gold', 4, sc.firstChild.value, R)); refresh(true); };
     box.append(sc);
-    if (R.stickers.length) { const cl = el('<button class="btn">Remove all stickers</button>'); cl.onclick = () => { commit('Removed stickers'); R.stickers = []; sel = 'art'; refresh(true); }; box.append(cl); }
+    if (R.stickers.length) { const cl = el('<button class="btn">Remove all stickers</button>'); cl.onclick = () => { commit('Removed stickers'); R.stickers = []; sel = 'none'; refresh(true); }; box.append(cl); }
     h4(box, 'Icons', 'Lucide and Tabler, open licence');
     const q = el('<div class="row2"><input class="txt" placeholder="Search icons, for example rocket" aria-label="Search icons"><button class="btn">Search</button></div>'), qi = q.firstChild, res = el('<div class="icons"></div>');
     const go = async () => {
@@ -906,15 +914,27 @@ $('stage').addEventListener('wheel', e => {
 }, { passive: false });
 $('zIn').onclick = () => zoomBy(1.25); $('zOut').onclick = () => zoomBy(.8); $('zPct').onclick = fitView;
 
-/* ---------- corner handles: drag to resize whatever is selected ---------- */
+/* ---------- handles: corners scale, side handles set how wide text wraps ---------- */
 $('selbox').querySelectorAll('i').forEach(h => h.onpointerdown = e => {
-  e.stopPropagation(); e.preventDefault(); if (sel === 'art') return;
+  e.stopPropagation(); e.preventDefault(); if (sel === 'art' || sel === 'none' || sel === 'many') return;
   const b = boxOf(sel); if (!b) return;
+  const side = h.dataset.h === 'w' || h.dataset.h === 'e', east = h.dataset.h === 'e';
   const c = [b.x + b.w / 2, b.y + b.h / 2], [x, y] = toCover(e), d0 = Math.max(4, Math.hypot(x - c[0], y - c[1]));
   const o = objOf(sel), it = selItem(), orig = clone(o), T = sel === 'text' ? part('text') : null;
-  commit('Resized ' + (it ? itemName(it) : sel.split(':')[0]).toLowerCase()); h.setPointerCapture(e.pointerId); hideTip(); clearTimeout(moveT); moving = true;
+  commit((side ? 'Changed width of ' : 'Resized ') + NAME(sel).toLowerCase()); h.setPointerCapture(e.pointerId); hideTip(); clearTimeout(moveT); moving = true;
   h.onpointermove = ev => {
-    const [mx, my] = toCover(ev), f = Math.hypot(mx - c[0], my - c[1]) / d0;
+    const [mx, my] = toCover(ev);
+    if (side) {
+      const dx = mx - x;
+      if (it) { it.width = clamp(orig.width + (east ? dx : -dx) / W, .03, 1.5); if (!east) it.x = orig.x + orig.width - it.width; }
+      else if (T) {
+        const px0 = W * (.3 + .6 * orig.width), grow = (east ? dx : -dx) * (T.align === 'center' ? 2 : 1);
+        T.width = clamp(((px0 + grow) / W - .3) / .6, 0, 1);
+        if ((T.align === 'left' && !east) || (T.align === 'right' && east)) T.x = orig.x + dx / W;
+      }
+      refresh(); return;
+    }
+    const f = Math.hypot(mx - c[0], my - c[1]) / d0;
     if (it) {
       if (it.type === 'text') { it.size = clamp(orig.size * f, 6, 400); it.width = clamp(orig.width * f, .03, 1.5); }
       else { it.w = clamp(orig.w * f, .01, 2); it.h = clamp(orig.h * f, 0, 2); }
@@ -926,19 +946,18 @@ $('selbox').querySelectorAll('i').forEach(h => h.onpointerdown = e => {
   };
   h.onpointerup = () => { h.onpointermove = null; settle(); refresh(true); };
 });
-// rotate handle: items, stickers and photos turn freely, snapping to every 45 degrees (Shift for 15)
-const rotOf = () => selItem() || selSticker() || selPhoto();
-$('rot').onpointerdown = e => {
+// turn: grab just outside a corner, like Figma; snaps every 45 degrees, Shift for 15
+$('selbox').querySelectorAll('u').forEach(r => r.onpointerdown = e => {
   e.stopPropagation(); e.preventDefault(); const o = rotOf(), b = boxOf(sel); if (!o || !b) return;
-  const c = [b.x + b.w / 2, b.y + b.h / 2], r = $('rot');
-  commit('Turned ' + (selItem() ? itemName(o) : sel.split(':')[0]).toLowerCase()); r.setPointerCapture(e.pointerId); clearTimeout(moveT); moving = true;
+  const c = [b.x + b.w / 2, b.y + b.h / 2], [x, y] = toCover(e), a0 = Math.atan2(y - c[1], x - c[0]) * 180 / Math.PI, r0 = o.rotate || 0;
+  commit('Turned ' + NAME(sel).toLowerCase()); r.setPointerCapture(e.pointerId); clearTimeout(moveT); moving = true;
   r.onpointermove = ev => {
-    const [mx, my] = toCover(ev); let a = Math.atan2(my - c[1], mx - c[0]) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180;
+    const [mx, my] = toCover(ev); let a = r0 + Math.atan2(my - c[1], mx - c[0]) * 180 / Math.PI - a0; a = ((a + 540) % 360) - 180;
     const st = ev.shiftKey ? 15 : 45, near = Math.round(a / st) * st; if (ev.shiftKey || Math.abs(a - near) < 4) a = near;
     o.rotate = Math.round(a); refresh();
   };
   r.onpointerup = () => { r.onpointermove = null; settle(); refresh(true); };
-};
+});
 
 /* ---------- Add menu ---------- */
 $('addBtn').onclick = e => { e.stopPropagation(); $('addMenu').hidden = !$('addMenu').hidden; };
@@ -952,8 +971,10 @@ function buildCtx() {
   const div = () => c.append(el('<span class="d"></span>'));
   const title = t => c.append(el(`<span class="t">${t}</span>`));
   const P = selPhoto();
-  if (sel === 'art') {
-    title('Lines');
+  if (sel === 'many') {
+    title(many.length + ' selected'); btn('Delete', removeSel);
+  } else if (sel === 'art') {
+    title('Background');
     btn(STYLE_NAMES[R.art.style] + ' ▾', () => setPanel('styles'));
     const cb = btn('Colour', () => setPanel('colours'), '<span class="dot"></span>'); refs.ctx.push(() => cb.firstChild.style.background = themeOf(R).line);
     pop('Shape', b => { segc(b, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']], refs.pop, () => placeSymbol(R)); field(b, 'Density', 'art.density', 0, 1, .01, undefined, refs.pop); field(b, 'Thickness', 'art.weight', 0, 1, .01, undefined, refs.pop); field(b, 'Fade', 'art.empty', 0, 1, .01, undefined, refs.pop); });
@@ -968,13 +989,13 @@ function buildCtx() {
     pop('Size', b => { field(b, 'Size', 'symbol.size', 0, 1, .01, undefined, refs.pop); field(b, 'Line', 'symbol.stroke', 0, 1, .01, undefined, refs.pop); field(b, 'Glow', 'symbol.glow', 0, 1, .01, undefined, refs.pop); });
     pop('Colour', b => segc(b, 'Colour', 'symbol.color', [['acc', 'Accent'], ['line', 'Lines'], ['ink', 'Ink']], refs.pop));
     div(); btn('Centre', () => { commit('Centred symbol'); R.symbol.x = .5; R.symbol.y = .5; refresh(); });
-    btn('Remove', () => { commit('Removed symbol'); R.symbol.on = false; sel = 'art'; refresh(true); });
+    btn('Remove', () => { commit('Removed symbol'); R.symbol.on = false; sel = 'none'; refresh(true); });
   } else if (sel === 'text') {
     title('Text');
     btn(R.text.font + ' ▾', () => setPanel('text'));
     pop('Size', b => textFields(b, refs.pop));
     div(); btn('Centre', () => { commit('Centred text'); R.text.x = .5; R.text.y = .5; R.text.align = 'center'; refresh(); });
-    btn('Hide', () => { commit('Hid text'); R.text.on = false; sel = 'art'; refresh(true); });
+    btn('Hide', () => { commit('Hid text'); R.text.on = false; sel = 'none'; refresh(true); });
   } else if (selItem()) {
     const it = selItem(), ip = k => `items.${R.items.indexOf(it)}.${k}`;
     title(itemName(it));
@@ -1048,9 +1069,17 @@ async function addPhotos(files) {
   if (!inPanel('photos')) setPanel('photos'); else refresh(true);
 }
 function removeSel() {
-  if (sel.startsWith('item:')) { commit('Deleted ' + itemName(selItem()).toLowerCase()); R.items.splice(+sel.slice(5), 1); sel = 'art'; refresh(true); return; }
-  if (sel.startsWith('sticker:')) { commit('Deleted a sticker'); R.stickers.splice(+sel.slice(8), 1); sel = 'art'; refresh(true); return; }
-  const i = R.photos.findIndex(p => 'photo:' + p.id === sel); if (i < 0) return; commit('Deleted a photo'); R.photos.splice(i, 1); sel = 'art'; refresh(true); }
+  if (sel === 'many') {
+    commit('Deleted ' + many.length + ' things');
+    const idx = p => many.filter(i => i.startsWith(p)).map(i => +i.slice(p.length)).sort((a, b) => b - a);
+    idx('item:').forEach(i => R.items.splice(i, 1)); idx('sticker:').forEach(i => R.stickers.splice(i, 1));
+    R.photos = R.photos.filter(p => !many.includes('photo:' + p.id));
+    if (many.includes('text')) R.text.on = false; if (many.includes('symbol')) R.symbol.on = false;
+    setSel([]); refresh(true); return;
+  }
+  if (sel.startsWith('item:')) { commit('Deleted ' + itemName(selItem()).toLowerCase()); R.items.splice(+sel.slice(5), 1); sel = 'none'; refresh(true); return; }
+  if (sel.startsWith('sticker:')) { commit('Deleted a sticker'); R.stickers.splice(+sel.slice(8), 1); sel = 'none'; refresh(true); return; }
+  const i = R.photos.findIndex(p => 'photo:' + p.id === sel); if (i < 0) return; commit('Deleted a photo'); R.photos.splice(i, 1); sel = 'none'; refresh(true); }
 $('file').onchange = e => { addPhotos(e.target.files); e.target.value = ''; };
 const board = $('board');
 board.ondragover = e => { e.preventDefault(); board.classList.add('dragover'); };
@@ -1058,8 +1087,7 @@ board.ondragleave = () => board.classList.remove('dragover');
 board.ondrop = e => { e.preventDefault(); board.classList.remove('dragover'); addPhotos(e.dataTransfer.files); };
 
 /* ---------- canvas: select, drag, zoom ---------- */
-function boxOf(id) {
-  const R = effective(cur()); // what is drawn at this size
+function boxOf(id, R = effective(cur())) { // what is drawn at this size
   if (id === 'symbol') return R.symbol.on && R.symbol.icon !== 'none' ? symbolBox(R.symbol) : null;
   if (id === 'text') { if (!R.text.on) return null; const t = R.text.source === 'title' ? R.title : R.text.source === 'category' ? R.cat : R.text.source === 'series' ? (R.series || R.cat) : R.text.custom; return textLayout(ctx, R.text, t || ' '); }
   if (id.startsWith('sticker:')) { const k = R.stickers[+id.slice(8)]; return k ? stickerBox(k) : null; }
@@ -1069,12 +1097,37 @@ function boxOf(id) {
 const cur = () => R;
 const objOf = id => id.startsWith('item:') ? R.items[+id.slice(5)] : id.startsWith('sticker:') ? R.stickers[+id.slice(8)] : id === 'text' ? part('text') : id === 'symbol' ? part('symbol') : R.photos.find(p => 'photo:' + p.id === id);
 const toCover = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
+const ORDER = () => [...R.items.map((_, i) => 'item:' + i).reverse(), ...R.stickers.map((_, i) => 'sticker:' + i).reverse(), 'text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
+const inBox = (b, x, y) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+function hitAt(x, y) { const E = effective(R); return ORDER().find(id => inBox(boxOf(id, E), x, y)) || null; }
+const NAME = id => id === 'text' ? 'Title' : id === 'symbol' ? 'Icon' : id.startsWith('item:') ? itemName(R.items[+id.slice(5)]) : id.startsWith('sticker:') ? 'Sticker' : 'Photo';
+const selIds = () => sel === 'many' ? many : sel === 'none' || sel === 'art' ? [] : [sel];
+function setSel(ids) { many = ids.length > 1 ? ids : []; sel = ids.length > 1 ? 'many' : ids[0] || 'none'; rebuild = true; }
+const isTextSel = () => sel === 'text' || selItem()?.type === 'text';
+const rotOf = () => selItem() || selSticker() || selPhoto();
+const place = (n, b) => Object.assign(n.style, { display: 'block', left: b.x / W * 100 + '%', top: b.y / H * 100 + '%', width: b.w / W * 100 + '%', height: b.h / H * 100 + '%' });
 function drawSel() {
-  const sb = $('selbox'), b = sel === 'art' ? { x: 0, y: 0, w: W, h: H } : boxOf(sel);
-  if (!b || view) { sb.style.display = 'none'; return; }
-  const x0 = clamp(b.x, 0, W), y0 = clamp(b.y, 0, H), x1 = clamp(b.x + b.w, 0, W), y1 = clamp(b.y + b.h, 0, H);
-  sb.classList.toggle('turn', !!rotOf()); sb.style.transform = rotOf()?.rotate ? `rotate(${rotOf().rotate}deg)` : '';
-  Object.assign(sb.style, { display: 'block', left: x0 / W * 100 + '%', top: y0 / H * 100 + '%', width: (x1 - x0) / W * 100 + '%', height: (y1 - y0) / H * 100 + '%' });
+  const sb = $('selbox'); $('bgLabel').classList.toggle('on', sel === 'art'); $('bgLabel').hidden = !!view;
+  let b = null;
+  if (sel === 'art') b = { x: 0, y: 0, w: W, h: H };
+  else if (sel === 'many') { const E = effective(R), bs = many.map(id => boxOf(id, E)).filter(Boolean); if (bs.length) { const x0 = Math.min(...bs.map(q => q.x)), y0 = Math.min(...bs.map(q => q.y)); b = { x: x0, y: y0, w: Math.max(...bs.map(q => q.x + q.w)) - x0, h: Math.max(...bs.map(q => q.y + q.h)) - y0 }; } }
+  else if (sel !== 'none') b = boxOf(sel);
+  if (!b || view || $('board').querySelector('.inedit')) { sb.style.display = $('sz').style.display = 'none'; return; }
+  const o = sel === 'many' ? null : rotOf();
+  sb.className = 'selbox' + (sel === 'art' ? ' bg' : '') + (sel === 'many' ? ' many' : '') + (o ? ' turn' : '') + (isTextSel() ? ' side' : '');
+  sb.style.transform = o?.rotate ? `rotate(${o.rotate}deg)` : '';
+  $('sz').innerHTML = sel === 'many' ? `<b>${many.length} selected</b>` : `<b>${(sel === 'art' ? 'Background' : NAME(sel))}</b>${Math.round(b.w)} × ${Math.round(b.h)}`;
+  // the size tag stays upright under the turned box, like Figma
+  const rad = (o?.rotate || 0) * Math.PI / 180, hh = (Math.abs(b.w * Math.sin(rad)) + Math.abs(b.h * Math.cos(rad))) / 2;
+  Object.assign($('sz').style, { display: sel === 'art' ? 'none' : 'block', left: (b.x + b.w / 2) / W * 100 + '%', top: Math.min(H, b.y + b.h / 2 + hh) / H * 100 + '%' });
+  const x0 = clamp(b.x, 0, W), y0 = clamp(b.y, 0, H); place(sb, { x: x0, y: y0, w: clamp(b.x + b.w, 0, W) - x0, h: clamp(b.y + b.h, 0, H) - y0 });
+}
+// hover: a thin outline on what a click would pick, like Figma
+function showHover(id) {
+  const h = $('hoverbox'), b = id && id !== sel && !many.includes(id) && !view && !$('board').querySelector('.inedit') ? boxOf(id) : null;
+  if (!b) { h.style.display = 'none'; return; }
+  const r = id.startsWith('item:') || id.startsWith('sticker:') || id.startsWith('photo:') ? objOf(id)?.rotate : 0;
+  place(h, b); h.style.transform = r ? `rotate(${r}deg)` : '';
 }
 const guides = (gx, gy) => { $('gx').style.display = gx ? 'block' : 'none'; $('gy').style.display = gy ? 'block' : 'none'; };
 let drag = null, moving = false, moveT = 0;
@@ -1082,19 +1135,28 @@ let drag = null, moving = false, moveT = 0;
 const settle = (ms = 0) => { clearTimeout(moveT); moving = true; moveT = setTimeout(() => { moving = false; refresh(); }, ms); };
 cv.onpointerdown = e => {
   if (view) return;
-  closePop();
-  const [x, y] = toCover(e), order = [...R.items.map((_, i) => 'item:' + i).reverse(), ...R.stickers.map((_, i) => 'sticker:' + i).reverse(), 'text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
-  const hit = order.find(id => { const b = boxOf(id); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) || 'art';
-  if (hit !== sel) { sel = hit; rebuild = true; }
-  const o = hit === 'art' ? null : objOf(hit);
-  const A = part('art'), b = hit.startsWith('item:') ? boxOf(hit) : null;
-  drag = { hit, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false, cx: b && (b.x + b.w / 2) / W - o.x, cy: b && (b.y + b.h / 2) / H - o.y };
-  cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); refresh();
+  closePop(); $('hoverbox').style.display = 'none';
+  const [x, y] = toCover(e), hit = hitAt(x, y);
+  // Shift adds or removes one thing
+  if (e.shiftKey && hit) { const ids = selIds(); setSel(ids.includes(hit) ? ids.filter(i => i !== hit) : [...ids, hit]); refresh(); return; }
+  cv.setPointerCapture(e.pointerId);
+  // empty space: clear, then a drag draws a box; the background only moves once it is picked
+  if (!hit && sel !== 'art') { if (sel !== 'none') { setSel([]); } drag = { marq: true, x0: x, y0: y, x1: x, y1: y }; refresh(); return; }
+  if (sel === 'many' && many.includes(hit)) { drag = { group: many.map(id => { const o = objOf(id); return [o, o.x, o.y]; }), x0: x, y0: y, moved: false }; cv.classList.add('grabbing'); return; }
+  const id = hit || 'art';
+  if (id !== sel) { setSel([id]); }
+  const o = id === 'art' ? null : objOf(id);
+  const A = part('art'), b = id.startsWith('item:') ? boxOf(id) : null;
+  drag = { hit: id, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false, cx: b && (b.x + b.w / 2) / W - o.x, cy: b && (b.y + b.h / 2) / H - o.y };
+  cv.classList.add('grabbing'); refresh();
 };
 cv.onpointermove = e => {
-  if (!drag) return;
-  const [x, y] = toCover(e), dx = (x - drag.x0) / W, dy = (y - drag.y0) / H;
-  if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; clearTimeout(moveT); moving = true; commit(drag.hit === 'art' ? 'Moved lines' : 'Moved ' + (drag.hit.startsWith('photo') ? 'photo' : drag.hit)); hideTip(); }
+  const [x, y] = toCover(e);
+  if (!drag) { if (!e.buttons) showHover(hitAt(x, y)); return; }
+  if (drag.marq) { drag.x1 = x; drag.y1 = y; place($('marq'), { x: Math.min(x, drag.x0), y: Math.min(y, drag.y0), w: Math.abs(x - drag.x0), h: Math.abs(y - drag.y0) }); return; }
+  const dx = (x - drag.x0) / W, dy = (y - drag.y0) / H;
+  if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; clearTimeout(moveT); moving = true; commit(drag.group ? 'Moved ' + drag.group.length + ' things' : drag.hit === 'art' ? 'Moved lines' : 'Moved ' + NAME(drag.hit).toLowerCase()); hideTip(); }
+  if (drag.group) { for (const [o, ox, oy] of drag.group) { o.x = ox + dx; o.y = oy + dy; } refresh(); return; }
   if (drag.hit === 'art') {
     let px = drag.ox + dx, py = drag.oy + dy; const sx = Math.abs(px) < .012, sy = Math.abs(py) < .012;
     drag.o.panX = clamp(sx ? 0 : px, -.5, .5); drag.o.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
@@ -1107,10 +1169,19 @@ cv.onpointermove = e => {
   }
   refresh();
 };
-cv.onpointerup = () => { if (drag?.moved) settle(); drag = null; cv.classList.remove('grabbing'); guides(false, false); };
+cv.onpointerup = () => {
+  if (drag?.marq) {
+    $('marq').style.display = 'none';
+    const r = { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) };
+    if (r.w > 4 || r.h > 4) { const E = effective(R); setSel(ORDER().filter(id => { const b = boxOf(id, E); return b && b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y; })); refresh(); }
+  }
+  if (drag?.moved) settle(); drag = null; cv.classList.remove('grabbing'); guides(false, false);
+};
+cv.onpointerleave = () => { if (!drag) $('hoverbox').style.display = 'none'; };
+$('bgLabel').onclick = () => { setSel(['art']); refresh(true); };
 let wheelT = 0;
 cv.addEventListener('wheel', e => {
-  if (view || e.ctrlKey || e.metaKey || vz > 1) return;   // the stage zooms and pans the view
+  if (view || e.ctrlKey || e.metaKey || vz > 1 || sel === 'none' || sel === 'many') return;   // the stage zooms and pans the view
   e.preventDefault();
   if (performance.now() - wheelT > 600) commit(sel === 'art' ? 'Zoomed lines' : 'Resized ' + sel.split(':')[0]);
   wheelT = performance.now(); hideTip(); settle(250);
@@ -1131,8 +1202,10 @@ function barSpec() {
   const z = P ? ['scale', .1, 1.2, .42] : selSticker() ? ['size', 0, 1, .35] : ['size', 0, 1, sel === 'text' ? .45 : .2];
   return { o, x: ['x', 0, 1, .5], y: ['y', 0, 1, .5], z, cap: ['Across', 'Down', 'Size'], fx: v => pct(v), fz: v => pct(v) + '%' };
 }
+// the handles and the size tag replace the rulers; slate:rulers in storage brings them back
+const RULERS = load('slate:rulers', false);
 function drawBars() {
-  const s = barSpec(); for (const id of ['bx', 'by', 'bz']) $(id).hidden = !s || !!view; if (!s) return;
+  const s = RULERS ? barSpec() : null; for (const id of ['bx', 'by', 'bz']) $(id).hidden = !s || !!view; if (!s) return;
   const fr = ([k, a, b]) => (s.o[k] - a) / (b - a);
   $('hx').style.left = `calc(${clamp(fr(s.x), 0, 1) * 100}% - 16px)`; $('hx').textContent = s.fx(s.o[s.x[0]]);
   $('hy').style.top = `calc(${clamp(fr(s.y), 0, 1) * 100}% - 9px)`; $('hy').textContent = s.fx(s.o[s.y[0]]);
@@ -1168,7 +1241,9 @@ function queueCompare() {
   }
 }
 $('cmpT').onclick = () => { const c = $('compare'); c.classList.toggle('closed'); store('slate:cmp', c.classList.contains('closed')); cmpKey = ''; queueCompare(); };
-if (load('slate:cmp', false)) $('compare').classList.add('closed');
+if (load('slate:cmp', true)) $('compare').classList.add('closed');
+const cmpState = () => $('cmpDock').classList.toggle('on', !$('compare').classList.contains('closed'));
+$('cmpDock').onclick = () => { $('cmpT').click(); cmpState(); }; $('cmpT').addEventListener('click', cmpState); cmpState();
 
 /* ---------- top bar ---------- */
 $('title').oninput = e => { R.title = e.target.value; refresh(); };
@@ -1332,6 +1407,7 @@ document.addEventListener('keydown', e => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 's') { e.preventDefault(); saveToSite(); return; }
+  if (mod && e.key === '\\') { e.preventDefault(); if (document.body.classList.toggle('zen')) toast('Ctrl + \\ brings the panels back'); return; }
   if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(1.25); return; }
   if (mod && k === '-') { e.preventDefault(); zoomBy(.8); return; }
   if (mod && k === '0') { e.preventDefault(); fitView(); return; }
@@ -1343,16 +1419,19 @@ document.addEventListener('keydown', e => {
   if (k === 'r') { addLayer('rect'); return; }
   if (k === 'o') { addLayer('ellipse'); return; }
   if (k === 'l') { addLayer('line'); return; }
+  if (k === 'enter' && e.shiftKey) { setSel(['art']); refresh(true); return; }
   if (k === 'enter' && (sel === 'text' || selItem()?.type === 'text')) { e.preventDefault(); editText(sel); return; }
   if (e.code === 'Space') { e.preventDefault(); shuffle('A'); }
   else if (k === 'c') shuffle('C');
   else if (k === 's') shuffle('S');
   else if (k === 'f') toggleFav();
   else if (k === 'b' && beforeLook && !e.repeat) { preview = beforeLook; draw(); }
-  else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'art') { sel = 'art'; refresh(true); } }
-  else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker() || selItem())) removeSel();
+  else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'none') { setSel([]); refresh(true); } }
+  else if ((k === 'delete' || k === 'backspace') && (selPhoto() || selSticker() || selItem() || sel === 'many')) removeSel();
   else if (k.startsWith('arrow')) {
     e.preventDefault(); const st = e.shiftKey ? .02 : .004;
+    if (sel === 'none') return;
+    if (sel === 'many') { commit('Nudged ' + many.length + ' things'); for (const id of many) { const o = objOf(id); if (k === 'arrowleft') o.x -= st; if (k === 'arrowright') o.x += st; if (k === 'arrowup') o.y -= st; if (k === 'arrowdown') o.y += st; } refresh(); return; }
     const o = sel === 'art' ? null : objOf(sel), kx = o ? 'x' : 'panX', ky = o ? 'y' : 'panY', t = o || part('art');
     commit('Nudged ' + (o ? sel.split(':')[0] : 'lines'));
     if (k === 'arrowleft') t[kx] -= st; if (k === 'arrowright') t[kx] += st; if (k === 'arrowup') t[ky] -= st; if (k === 'arrowdown') t[ky] += st;
@@ -1365,7 +1444,7 @@ document.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'b' && pre
 /* ---------- tip + toast ---------- */
 function hideTip() { if (!$('tip').hidden) { $('tip').hidden = true; localStorage.setItem('slate:tip', '1'); } }
 $('tipX').onclick = hideTip;
-$('tip').hidden = !!localStorage.getItem('slate:tip');
+$('tip').hidden = true;
 function toast(t) { const n = $('toast'); n.textContent = t; n.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => n.classList.remove('on'), 2200); }
 
 /* ---------- AI tools bridge: one small API the MCP link (and the console) drive ---------- */

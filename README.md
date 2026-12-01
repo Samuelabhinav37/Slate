@@ -40,7 +40,14 @@ Type a post title, pick a mood, and Slate shows six covers that are a good start
 | B (hold) | Compare with the cover before the last Look |
 | Arrows | Nudge (Shift for bigger steps) |
 | Delete | Remove the selected photo |
-| Esc | Back to the lines |
+| Esc | Stop typing, then clear the selection |
+| Enter | Type into the selected text |
+| Shift+Enter | Select the background |
+| Shift+click, drag on empty space | Select several things |
+| T, R, O, L | Add text, a rectangle, a circle, a line |
+| Ctrl+D, Ctrl+], Ctrl+[ | Duplicate, bring forward, send back |
+| Ctrl + scroll, Ctrl+0 | Zoom the view, fit |
+| Ctrl+\ | Hide every panel |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Ctrl+S | Save into your site folder |
 
