@@ -4,7 +4,7 @@
 import { W, H, FONTS } from './engine.js';
 
 export const NEW = {
-  heading: () => ({ type: 'text', text: 'Add a heading', font: 'Inter', w: 700, size: 72, x: .08, y: .1, width: .6, align: 'left', color: 'ink', upper: false, tracking: -.02, leading: 1.05, rotate: 0, opacity: 1 }),
+  heading: () => ({ type: 'text', text: 'Add a heading', font: 'Inter', w: 700, size: 72, x: .08, y: .1, width: .6, align: 'left', color: 'ink', upper: false, tracking: -.02, leading: 1.05, rotate: 0, opacity: 1, shadow: false, outline: 0 }),
   subheading: () => ({ type: 'text', text: 'Add a subheading', font: 'Inter', w: 600, size: 40, x: .08, y: .4, width: .55, align: 'left', color: 'ink', upper: false, tracking: 0, leading: 1.15, rotate: 0, opacity: 1 }),
   body: () => ({ type: 'text', text: 'Add a little bit of body text', font: 'Inter', w: 400, size: 24, x: .08, y: .6, width: .45, align: 'left', color: 'ink', upper: false, tracking: 0, leading: 1.35, rotate: 0, opacity: 1 }),
   rect: () => ({ type: 'rect', x: .4, y: .3, w: .2, h: .4 * W / H * .5, color: 'acc', fill: true, stroke: 4, radius: 0, rotate: 0, opacity: 1 }),
@@ -42,7 +42,12 @@ export function drawItems(c, R, t, hide = -1) {
     c.fillStyle = c.strokeStyle = col; c.lineWidth = it.stroke || 1; c.lineCap = c.lineJoin = 'round';
     if (it.type === 'text') {
       const lines = textLines(c, it); c.textBaseline = 'top';
-      lines.forEach((l, k) => { const lw = c.measureText(l).width, x = it.align === 'center' ? (b.w - lw) / 2 : it.align === 'right' ? b.w - lw : 0; c.fillText(l, x, k * it.size * it.leading + (it.size * it.leading - it.size) / 2); });
+      if (it.shadow) { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = it.size * .18; c.shadowOffsetY = it.size * .06; }
+      lines.forEach((l, k) => {
+        const lw = c.measureText(l).width, x = it.align === 'center' ? (b.w - lw) / 2 : it.align === 'right' ? b.w - lw : 0, y = k * it.size * it.leading + (it.size * it.leading - it.size) / 2;
+        if (it.outline > 0) { c.lineWidth = it.outline * 2; c.strokeStyle = t.bg; c.strokeText(l, x, y); }   // drawn under the fill, so the outline sits outside the letters
+        c.fillText(l, x, y);
+      });
     } else if (it.type === 'rect') {
       c.beginPath(); c.roundRect(0, 0, b.w, b.h, Math.min(b.w, b.h) / 2 * (it.radius || 0)); it.fill ? c.fill() : c.stroke();
     } else if (it.type === 'ellipse') {

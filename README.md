@@ -86,7 +86,7 @@ It is plain HTML and JavaScript with no build step:
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. Tests: `node ideas.test.mjs` (offline ideas), `node export.test.mjs` (ZIP and PDF writers) and `node taste.test.mjs` (taste ranking).
+Then open http://localhost:8000. Tests: `node ideas.test.mjs` (offline ideas), `node export.test.mjs` (ZIP and PDF writers) `node taste.test.mjs` (taste ranking) and `node edit.test.mjs` (hit tests, snapping, align).
 
 ## Fonts
 

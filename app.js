@@ -10,6 +10,7 @@ import { PAIRS, fontList, loadFont, isReady, categoryOf } from './fonts.js';
 import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
 import { LOOKS, strengthBase, setStrength } from './looks.js';
 import { NEW, itemBox, colourOf } from './items.js';
+import { hitTurned, snapMove, alignShift } from './edit.js';
 
 /* ---------- small helpers ---------- */
 const $ = id => document.getElementById(id);
@@ -29,7 +30,7 @@ const BLENDS = [['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 
 const iconSvg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
 const deepMerge = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? deepMerge(a[k], v) : v; return a; };
 // _edit marks text being typed into; it never outlives a page load
-const normalize = r => { const n = deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || ''), r); delete n.text._edit; n.items.forEach(i => delete i._edit); return n; };
+const normalize = r => { const n = deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || ''), r); delete n.text._edit; n.items.forEach(i => { delete i._edit; if (i.type === 'text') { i.shadow ??= false; i.outline ??= 0; } }); return n; };
 
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
@@ -45,8 +46,7 @@ await Promise.all(Object.entries(FONTS).map(([n, f]) => new FontFace(n, `url(fon
 function start() {
   const fromLink = location.hash.startsWith('#r=') && (() => { try { return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))); } catch { return null; } })();
   R = normalize(fromLink || load('slate:current', null) || { title: 'Two-Key Lock (Public-Key Cryptography)', cat: 'Cryptography', symbol: { icon: 'key' } });
-  R.photos = [];
-  if (fromLink) history.replaceState(null, '', location.pathname);
+  if (fromLink) { R.photos = []; history.replaceState(null, '', location.pathname); }
 }
 
 /* ---------- history ---------- */
@@ -71,7 +71,7 @@ function refresh(full) {
     for (const f of [...refs.drawer, ...refs.ctx, ...refs.pop]) f();
     $('undo').disabled = !past.length; $('redo').disabled = !future.length;
     if (document.activeElement !== $('title')) $('title').value = R.title;
-    clearTimeout(saveT); saveT = setTimeout(() => { store('slate:current', { ...R, photos: [] }); queueCompare(); }, 300);
+    clearTimeout(saveT); saveT = setTimeout(() => { store('slate:current', R); queueCompare(); }, 300);
   });
 }
 // the size being edited; every chosen size draws from the same recipe
@@ -959,10 +959,50 @@ $('selbox').querySelectorAll('u').forEach(r => r.onpointerdown = e => {
   r.onpointerup = () => { r.onpointermove = null; settle(); refresh(true); };
 });
 
+/* ---------- align: one thing to the cover, several to each other ---------- */
+function alignSel(how) {
+  const ids = selIds(); if (!ids.length) return;
+  const E = effective(R), sh = alignShift(ids.map(i => boxOf(i, E)), how, W, H);
+  commit('Aligned ' + how); ids.forEach((id, k) => { const o = objOf(id); o.x += sh[k][0] / W; o.y += sh[k][1] / H; }); refresh();
+}
+const ALIGN_IC = { left: 'M4 4v16M8 8h10M8 16h6', centre: 'M12 4v16M6 8h12M8 16h8', right: 'M20 4v16M6 8h10M10 16h6', top: 'M4 4h16M8 8v10M16 8v6', middle: 'M4 12h16M8 6v12M16 8v8', bottom: 'M4 20h16M8 6v10M16 10v6' };
+function alignPop(b) {
+  const g = el('<div class="aligns"></div>');
+  for (const [how, p] of Object.entries(ALIGN_IC)) { const x = el(`<button title="Align ${how}" aria-label="Align ${how}">${iconSvg(p)}</button>`); x.onclick = () => alignSel(how); g.append(x); }
+  b.append(g);
+}
+
+/* ---------- layers: everything on the cover, top first ---------- */
+function showLayers() {
+  const m = $('layersMenu'); m.innerHTML = '';
+  for (const id of ORDER()) {
+    if (!boxOf(id)) continue;
+    const it = id.startsWith('item:') ? R.items[+id.slice(5)] : null, sub = it?.type === 'text' ? it.text : id === 'text' ? R.title : '';
+    const b = el(`<button class="${selIds().includes(id) ? 'on' : ''}"><b>${esc(NAME(id))}</b><span>${esc(String(sub).slice(0, 26))}</span></button>`);
+    b.onclick = e => { setSel(e.shiftKey ? [...new Set([...selIds(), id])] : [id]); refresh(true); showLayers(); };
+    m.append(b);
+  }
+  const bg = el(`<button class="${sel === 'art' ? 'on' : ''}"><b>Background</b><span></span></button>`); bg.onclick = () => { setSel(['art']); refresh(true); showLayers(); }; m.append(bg);
+}
+$('layersBtn').onclick = e => { e.stopPropagation(); const m = $('layersMenu'); m.hidden = !m.hidden; if (!m.hidden) showLayers(); };
+
+/* ---------- copy and paste objects, also between covers and tabs ---------- */
+document.addEventListener('copy', e => {
+  if (e.target.closest?.('input, textarea')) return;
+  const ids = selIds().filter(i => i.startsWith('item:') || i.startsWith('sticker:')); if (!ids.length) return;
+  e.preventDefault(); e.clipboardData.setData('text/plain', 'slate:' + JSON.stringify(ids.map(i => [i.split(':')[0], objOf(i)])));
+});
+function pasteObjects(text) {
+  let list; try { list = JSON.parse(text.slice(6)); } catch { return false; }
+  commit('Pasted'); const ids = [];
+  for (const [k, o] of list) { const n = { ...o, x: o.x + .03, y: o.y + .04 }; delete n._edit; if (k === 'item') { R.items.push(n); ids.push('item:' + (R.items.length - 1)); } else if (k === 'sticker') { R.stickers.push(n); ids.push('sticker:' + (R.stickers.length - 1)); } }
+  setSel(ids); refresh(true); return true;
+}
+
 /* ---------- Add menu ---------- */
 $('addBtn').onclick = e => { e.stopPropagation(); $('addMenu').hidden = !$('addMenu').hidden; };
 $('addMenu').querySelectorAll('[data-add]').forEach(b => b.onclick = () => { $('addMenu').hidden = true; addLayer(b.dataset.add); });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#addMenu, #addBtn')) $('addMenu').hidden = true; });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#addMenu, #addBtn')) $('addMenu').hidden = true; if (!e.target.closest('#layersMenu, #layersBtn')) $('layersMenu').hidden = true; });
 const pp = k => `photos.${R.photos.indexOf(selPhoto())}.${k}`;
 function buildCtx() {
   const c = $('ctx'); c.innerHTML = ''; refs.ctx = [];
@@ -972,7 +1012,7 @@ function buildCtx() {
   const title = t => c.append(el(`<span class="t">${t}</span>`));
   const P = selPhoto();
   if (sel === 'many') {
-    title(many.length + ' selected'); btn('Delete', removeSel);
+    title(many.length + ' selected'); pop('Align', alignPop); div(); btn('Delete', removeSel);
   } else if (sel === 'art') {
     title('Background');
     btn(STYLE_NAMES[R.art.style] + ' ▾', () => setPanel('styles'));
@@ -988,12 +1028,14 @@ function buildCtx() {
     pop('Icon', b => iconGrid(b, 'symbol.icon', true, refs.pop));
     pop('Size', b => { field(b, 'Size', 'symbol.size', 0, 1, .01, undefined, refs.pop); field(b, 'Line', 'symbol.stroke', 0, 1, .01, undefined, refs.pop); field(b, 'Glow', 'symbol.glow', 0, 1, .01, undefined, refs.pop); });
     pop('Colour', b => segc(b, 'Colour', 'symbol.color', [['acc', 'Accent'], ['line', 'Lines'], ['ink', 'Ink']], refs.pop));
+    pop('Align', alignPop);
     div(); btn('Centre', () => { commit('Centred symbol'); R.symbol.x = .5; R.symbol.y = .5; refresh(); });
     btn('Remove', () => { commit('Removed symbol'); R.symbol.on = false; sel = 'none'; refresh(true); });
   } else if (sel === 'text') {
     title('Text');
     btn(R.text.font + ' ▾', () => setPanel('text'));
     pop('Size', b => textFields(b, refs.pop));
+    pop('Align', alignPop);
     div(); btn('Centre', () => { commit('Centred text'); R.text.x = .5; R.text.y = .5; R.text.align = 'center'; refresh(); });
     btn('Hide', () => { commit('Hid text'); R.text.on = false; sel = 'none'; refresh(true); });
   } else if (selItem()) {
@@ -1002,7 +1044,7 @@ function buildCtx() {
     if (it.type === 'text') {
       btn(it.font + ' ▾', () => setPanel('text'));
       btn('Edit', () => editText(sel));
-      pop('Size', b => { field(b, 'Size', ip('size'), 8, 240, 1, v => Math.round(v), refs.pop); field(b, 'Width', ip('width'), .05, 1, .01, undefined, refs.pop); field(b, 'Letter spacing', ip('tracking'), -.1, .4, .01, pct, refs.pop); field(b, 'Line height', ip('leading'), .8, 2, .01, undefined, refs.pop); segc(b, 'Align', ip('align'), [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.pop); segc(b, 'Capitals', ip('upper'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+      pop('Size', b => { field(b, 'Size', ip('size'), 8, 240, 1, v => Math.round(v), refs.pop); field(b, 'Width', ip('width'), .05, 1, .01, undefined, refs.pop); field(b, 'Letter spacing', ip('tracking'), -.1, .4, .01, pct, refs.pop); field(b, 'Line height', ip('leading'), .8, 2, .01, undefined, refs.pop); segc(b, 'Align', ip('align'), [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.pop); segc(b, 'Capitals', ip('upper'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Shadow', ip('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); field(b, 'Outline', ip('outline'), 0, 12, .5, v => (+v).toFixed(1), refs.pop); });
     }
     const cb = pop('Colour', b => {
       segc(b, 'Colour', ip('color'), [['ink', 'Ink'], ['acc', 'Accent'], ['line', 'Lines'], ['bg', 'Back']], refs.pop);
@@ -1016,6 +1058,7 @@ function buildCtx() {
     });
     cb.insertAdjacentHTML('afterbegin', '<span class="dot"></span>'); refs.ctx.push(() => cb.firstChild.style.background = colourOf(it, themeOf(R)));
     pop('Position', b => { if (it.type !== 'text') { field(b, 'Width', ip('w'), .01, 1, .01, undefined, refs.pop); if (it.type !== 'line') field(b, 'Height', ip('h'), .01, 1, .01, undefined, refs.pop); } field(b, 'Turn', ip('rotate'), -180, 180, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', ip('opacity'), 0, 1, .01, undefined, refs.pop); });
+    pop('Align', alignPop);
     div(); btn('Forward', () => moveItem(1)); btn('Back', () => moveItem(-1)); btn('Duplicate', dupItem); btn('Delete', removeSel);
   } else if (P) {
     title('Photo ' + (R.photos.indexOf(P) + 1));
@@ -1034,12 +1077,14 @@ function buildCtx() {
     });
     pop('Shape', b => { segc(b, 'Shape', pp('mask'), [['rect', 'Square'], ['rounded', 'Round'], ['circle', 'Circle'], ['arch', 'Arch'], ['fade', 'Fade']], refs.pop); field(b, 'Corners', pp('radius'), 0, .5, .01, undefined, refs.pop); segc(b, 'Border', pp('border'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Shadow', pp('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); });
     pop('Size', b => { field(b, 'Size', pp('scale'), .1, 1.2, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', pp('rotate'), -45, 45, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', pp('opacity'), 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', pp('blend'), BLENDS, refs.pop); });
+    pop('Align', alignPop);
     div(); btn('Delete', removeSel);
   } else if (selSticker()) {
     const k = selSticker(), sp = key => `stickers.${R.stickers.indexOf(k)}.${key}`;
     title(STICKERS[k.kind]);
     pop('Size', b => { field(b, 'Size', sp('size'), 0, 1, .01, undefined, refs.pop); field(b, 'Turn', sp('rotate'), -180, 180, 1, v => Math.round(v) + '°', refs.pop); });
     pop('Look', b => { segc(b, 'White outline', sp('outline'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Shadow', sp('shadow'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    pop('Align', alignPop);
     div(); btn('Duplicate', () => { commit('Duplicated a sticker'); R.stickers.push({ ...clone(k), x: clamp(k.x + .04, 0, 1), y: clamp(k.y + .04, 0, 1) }); sel = 'sticker:' + (R.stickers.length - 1); refresh(true); });
     btn('Delete', removeSel);
   }
@@ -1057,12 +1102,43 @@ function openPop(b, build) {
 function closePop() { $('pop').hidden = true; popFor = null; refs.pop = []; document.querySelectorAll('.ctx .open').forEach(x => x.classList.remove('open')); }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#pop, #ctx')) closePop(); if (!e.target.closest('.menu, #saveBtn, #histBtn')) closeMenus(); });
 
+/* ---------- photos stay across reloads: the files live in IndexedDB, the recipe keeps their settings ---------- */
+let dbP;
+const photoDb = () => dbP ||= new Promise((ok, no) => { const r = indexedDB.open('slate-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('photos'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idbDo = async (mode, fn) => { const db = await photoDb(); return new Promise((ok, no) => { const tx = db.transaction('photos', mode), q = fn(tx.objectStore('photos')); tx.oncomplete = () => ok(q.result); tx.onerror = () => no(tx.error); }); };
+// shortcut: blobs of deleted photos stay until the same id is reused; fine for a handful of photos, add cleanup if storage complaints appear
+const putPhoto = (id, blob) => { navigator.storage?.persist?.(); return idbDo('readwrite', st => st.put(blob, id)).catch(() => {}); };
+const getPhoto = id => idbDo('readonly', st => st.get(id)).catch(() => null);
+async function restorePhotos() {
+  const keep = [];
+  for (const p of R.photos) { const b = await getPhoto(p.id); if (!b) continue; try { assets[p.id] = await createImageBitmap(b); keep.push(p); } catch { /* unreadable: drop it */ } }
+  R.photos = keep; nextId = Math.max(nextId, ...keep.map(p => p.id + 1)); fixSel(); refresh(true);
+}
+async function saveProject() {
+  const photos = {};
+  for (const p of R.photos) { const b = await getPhoto(p.id); if (b) photos[p.id] = await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ slate: 1, recipe: R, photos })], { type: 'application/json' })); a.download = slug() + '.slate'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function openProject() {
+  const i = el('<input type="file" accept=".slate,.json,application/json">');
+  i.onchange = async () => {
+    const f = i.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text()); if (!d.recipe) throw new Error('no recipe');
+      const r = normalize(d.recipe), keep = [];
+      for (const p of r.photos || []) { const u = d.photos?.[p.id]; if (!u) continue; const b = await (await fetch(u)).blob(), id = nextId++; assets[id] = await createImageBitmap(b); putPhoto(id, b); keep.push({ ...p, id }); }
+      commit('Opened ' + f.name); r.photos = keep; R = r; setSel([]); refresh(true);
+    } catch { toast('Not a Slate project file'); }
+  };
+  i.click();
+}
+
 /* ---------- photos ---------- */
 async function addPhotos(files) {
   for (const f of [...files].filter(f => f.type.startsWith('image/'))) {
     if (R.photos.length >= 3) { toast('Up to 3 photos'); break; }
     let bmp; try { bmp = await createImageBitmap(f); } catch { toast('Could not read that image'); continue; }
-    const id = nextId++, n = R.photos.length; assets[id] = bmp; commit('Added a photo');
+    const id = nextId++, n = R.photos.length; assets[id] = bmp; putPhoto(id, f); commit('Added a photo');
     R.photos.push({ id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit: f.credit || '', fill: false });
     sel = 'photo:' + id;
   }
@@ -1099,7 +1175,10 @@ const objOf = id => id.startsWith('item:') ? R.items[+id.slice(5)] : id.startsWi
 const toCover = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
 const ORDER = () => [...R.items.map((_, i) => 'item:' + i).reverse(), ...R.stickers.map((_, i) => 'sticker:' + i).reverse(), 'text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
 const inBox = (b, x, y) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
-function hitAt(x, y) { const E = effective(R); return ORDER().find(id => inBox(boxOf(id, E), x, y)) || null; }
+const turnOf = id => id.startsWith('item:') || id.startsWith('sticker:') || id.startsWith('photo:') ? objOf(id)?.rotate || 0 : 0;
+function hitAt(x, y) { const E = effective(R); return ORDER().find(id => hitTurned(boxOf(id, E), turnOf(id), x, y)) || null; }
+const othersOf = ids => { const E = effective(R); return ORDER().filter(i => !ids.includes(i)).map(i => boxOf(i, E)).filter(Boolean); };
+const unionOf = ids => { const E = effective(R), bs = ids.map(i => boxOf(i, E)).filter(Boolean); if (!bs.length) return null; const x = Math.min(...bs.map(q => q.x)), y = Math.min(...bs.map(q => q.y)); return { x, y, w: Math.max(...bs.map(q => q.x + q.w)) - x, h: Math.max(...bs.map(q => q.y + q.h)) - y }; };
 const NAME = id => id === 'text' ? 'Title' : id === 'symbol' ? 'Icon' : id.startsWith('item:') ? itemName(R.items[+id.slice(5)]) : id.startsWith('sticker:') ? 'Sticker' : 'Photo';
 const selIds = () => sel === 'many' ? many : sel === 'none' || sel === 'art' ? [] : [sel];
 function setSel(ids) { many = ids.length > 1 ? ids : []; sel = ids.length > 1 ? 'many' : ids[0] || 'none'; rebuild = true; }
@@ -1129,7 +1208,10 @@ function showHover(id) {
   const r = id.startsWith('item:') || id.startsWith('sticker:') || id.startsWith('photo:') ? objOf(id)?.rotate : 0;
   place(h, b); h.style.transform = r ? `rotate(${r}deg)` : '';
 }
-const guides = (gx, gy) => { $('gx').style.display = gx ? 'block' : 'none'; $('gy').style.display = gy ? 'block' : 'none'; };
+// guide lines sit where the snap happened: a number is a design x or y, true means the centre
+const guides = (gx, gy) => {
+  for (const [n, v, k, D] of [['gx', gx, 'left', W], ['gy', gy, 'top', H]]) { const e = $(n), p = v === true ? D / 2 : typeof v === 'number' ? v : null; e.style.display = p == null ? 'none' : 'block'; if (p != null) e.style[k] = p / D * 100 + '%'; }
+};
 let drag = null, moving = false, moveT = 0;
 // while something moves the cover skips its slowest finish (grain), then draws it in full once it stops
 const settle = (ms = 0) => { clearTimeout(moveT); moving = true; moveT = setTimeout(() => { moving = false; refresh(); }, ms); };
@@ -1142,12 +1224,12 @@ cv.onpointerdown = e => {
   cv.setPointerCapture(e.pointerId);
   // empty space: clear, then a drag draws a box; the background only moves once it is picked
   if (!hit && sel !== 'art') { if (sel !== 'none') { setSel([]); } drag = { marq: true, x0: x, y0: y, x1: x, y1: y }; refresh(); return; }
-  if (sel === 'many' && many.includes(hit)) { drag = { group: many.map(id => { const o = objOf(id); return [o, o.x, o.y]; }), x0: x, y0: y, moved: false }; cv.classList.add('grabbing'); return; }
+  if (sel === 'many' && many.includes(hit)) { drag = { group: many.map(id => { const o = objOf(id); return [o, o.x, o.y]; }), x0: x, y0: y, moved: false, b0: unionOf(many), others: othersOf(many) }; cv.classList.add('grabbing'); return; }
   const id = hit || 'art';
   if (id !== sel) { setSel([id]); }
   const o = id === 'art' ? null : objOf(id);
   const A = part('art'), b = id.startsWith('item:') ? boxOf(id) : null;
-  drag = { hit: id, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false, cx: b && (b.x + b.w / 2) / W - o.x, cy: b && (b.y + b.h / 2) / H - o.y };
+  drag = { hit: id, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false, b0: id === 'art' ? null : boxOf(id), others: id === 'art' ? [] : othersOf([id]) };
   cv.classList.add('grabbing'); refresh();
 };
 cv.onpointermove = e => {
@@ -1156,17 +1238,17 @@ cv.onpointermove = e => {
   if (drag.marq) { drag.x1 = x; drag.y1 = y; place($('marq'), { x: Math.min(x, drag.x0), y: Math.min(y, drag.y0), w: Math.abs(x - drag.x0), h: Math.abs(y - drag.y0) }); return; }
   const dx = (x - drag.x0) / W, dy = (y - drag.y0) / H;
   if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; clearTimeout(moveT); moving = true; commit(drag.group ? 'Moved ' + drag.group.length + ' things' : drag.hit === 'art' ? 'Moved lines' : 'Moved ' + NAME(drag.hit).toLowerCase()); hideTip(); }
-  if (drag.group) { for (const [o, ox, oy] of drag.group) { o.x = ox + dx; o.y = oy + dy; } refresh(); return; }
-  if (drag.hit === 'art') {
-    let px = drag.ox + dx, py = drag.oy + dy; const sx = Math.abs(px) < .012, sy = Math.abs(py) < .012;
-    drag.o.panX = clamp(sx ? 0 : px, -.5, .5); drag.o.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
-  } else {
-    const o = drag.o; let nx = drag.ox + dx, ny = drag.oy + dy;
-    // free items keep their top-left corner; snap their centre to the middle
-    if (drag.cx != null) { const sx = Math.abs(nx + drag.cx - .5) < .012, sy = Math.abs(ny + drag.cy - .5) < .012; o.x = sx ? .5 - drag.cx : nx; o.y = sy ? .5 - drag.cy : ny; guides(sx, sy); }
-    else if (drag.hit === 'text' && o.align !== 'center') { o.x = nx; o.y = ny; guides(false, Math.abs(ny - .5) < .012); if (Math.abs(ny - .5) < .012) o.y = .5; }
-    else { const sx = Math.abs(nx - .5) < .012, sy = Math.abs(ny - .5) < .012; o.x = sx ? .5 : nx; o.y = sy ? .5 : ny; guides(sx, sy); }
+  if (drag.group || drag.hit !== 'art') {
+    // smart guides: edges and centres snap to the cover and to everything else; hold Alt to move freely
+    const sx = x - drag.x0, sy = y - drag.y0, tol = 6 * W / cv.getBoundingClientRect().width;
+    const s = drag.b0 && !e.altKey ? snapMove({ x: drag.b0.x + sx, y: drag.b0.y + sy, w: drag.b0.w, h: drag.b0.h }, drag.others, W, H, tol) : { dx: 0, dy: 0, gx: null, gy: null };
+    const mx = (sx + s.dx) / W, my = (sy + s.dy) / H;
+    if (drag.group) for (const [o, ox, oy] of drag.group) { o.x = ox + mx; o.y = oy + my; }
+    else { drag.o.x = drag.ox + mx; drag.o.y = drag.oy + my; }
+    guides(s.gx, s.gy); refresh(); return;
   }
+  let px = drag.ox + dx, py = drag.oy + dy; const sx = Math.abs(px) < .012, sy = Math.abs(py) < .012;
+  drag.o.panX = clamp(sx ? 0 : px, -.5, .5); drag.o.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx || null, sy || null);
   refresh();
 };
 cv.onpointerup = () => {
@@ -1175,7 +1257,7 @@ cv.onpointerup = () => {
     const r = { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) };
     if (r.w > 4 || r.h > 4) { const E = effective(R); setSel(ORDER().filter(id => { const b = boxOf(id, E); return b && b.x < r.x + r.w && b.x + b.w > r.x && b.y < r.y + r.h && b.y + b.h > r.y; })); refresh(); }
   }
-  if (drag?.moved) settle(); drag = null; cv.classList.remove('grabbing'); guides(false, false);
+  if (drag?.moved) settle(); drag = null; cv.classList.remove('grabbing'); guides(null, null);
 };
 cv.onpointerleave = () => { if (!drag) $('hoverbox').style.display = 'none'; };
 $('bgLabel').onclick = () => { setSel(['art']); refresh(true); };
@@ -1297,6 +1379,8 @@ const saveItems = () => [
   { label: 'Copy front matter', small: 'ogImage', fn: () => copy(frontMatter(), 'Front matter copied') },
   ...(R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile') ? [{ label: 'Copy picture code', small: 'header for phones and desktop', fn: () => copy(picture(), 'Picture code copied') }] : []),
   { label: 'Copy link to this cover', fn: () => copy(shareLink(), 'Link copied') },
+  { label: 'Save project file', small: 'With photos, opens anywhere', fn: saveProject },
+  { label: 'Open project file', fn: openProject },
   { label: 'Copy recipe', small: 'JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Recipe copied') },
   { label: 'Paste recipe', fn: pasteRecipe },
 ];
@@ -1396,7 +1480,8 @@ async function mood(file) {
 // paste an image: colours on the Colours panel, a photo anywhere else
 document.addEventListener('paste', e => {
   if (e.target.closest?.('input, textarea')) return;
-  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  if (!f) { const t = e.clipboardData?.getData('text/plain') || ''; if (t.startsWith('slate:') && pasteObjects(t)) e.preventDefault(); return; }
   e.preventDefault(); inPanel('colours') ? mood(f) : addPhotos([f]);
 });
 
@@ -1465,5 +1550,6 @@ window.slate = {
 };
 
 start();
+restorePhotos();
 refresh(true);
 import('./bridge.js').catch(() => {});
