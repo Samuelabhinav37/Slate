@@ -98,7 +98,7 @@ export const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g}
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 function layer(scale) { const c = new OffscreenCanvas(Math.ceil(W * scale), Math.ceil(H * scale)); const x = c.getContext('2d', { willReadFrequently: true }); x.scale(scale, scale); return [c, x]; }
-export function focus(A) { return { x: A.side === 'left' ? W * .3 : A.side === 'right' ? W * .7 : W * .5, y: H * .5 }; }
+export function focus(A) { return { x: A.side === 'left' ? W * .3 : A.side === 'right' ? W * .7 : W * .5, y: A.side === 'top' ? H * .32 : A.side === 'bottom' ? H * .68 : H * .5 }; }
 
 /* ---------- art styles: draw(c, r, A, t) in 1200x630 space ---------- */
 export const STYLE_GROUPS = {
@@ -507,7 +507,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
       a.globalCompositeOperation = 'destination-in';
       let m;
       if (Art.side === 'center') { m = a.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W * lerp(.95, .4, Art.empty)); m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); }
-      else { const e = Art.empty * .62, right = Art.side === 'right'; m = a.createLinearGradient(right ? 0 : W, 0, right ? W : 0, 0); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(Math.max(.01, e - .05), 'rgba(0,0,0,0)'); m.addColorStop(Math.min(.99, e + .22), '#000'); m.addColorStop(1, '#000'); }
+      else { const e = Art.empty * .62, far = Art.side === 'right' || Art.side === 'bottom', v = Art.side === 'top' || Art.side === 'bottom'; m = v ? a.createLinearGradient(0, far ? 0 : H, 0, far ? H : 0) : a.createLinearGradient(far ? 0 : W, 0, far ? W : 0, 0); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(Math.max(.01, e - .05), 'rgba(0,0,0,0)'); m.addColorStop(Math.min(.99, e + .22), '#000'); m.addColorStop(1, '#000'); }
       a.fillStyle = m; a.fillRect(0, 0, W, H); a.globalCompositeOperation = 'source-over';
     }
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Art.opacity; ctx.globalCompositeOperation = Art.blend; ctx.drawImage(cv, 0, 0); ctx.restore();
@@ -575,7 +575,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
 /* ---------- a fresh recipe ---------- */
 export function defaultRecipe(title, cat) {
   return {
-    title, cat, series: '', seed: 1, sizes: ['blog-share'], customSize: null, theme: 'cobalt', custom: null,
+    title, cat, series: '', seed: 1, sizes: ['blog-share'], customSize: null, master: null, autoLayout: true, nudge: {}, theme: 'cobalt', custom: null,
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],

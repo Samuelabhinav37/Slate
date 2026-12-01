@@ -70,11 +70,40 @@ function applySize() {
   cv.width = Math.round(W); cv.height = Math.round(H);
   $('board').style.setProperty('--ar', s.w / s.h); $('size').textContent = `${s.name}, ${s.w} × ${s.h}`;
 }
+/* ---------- linked sizes: master design -> shape rules -> per-size nudges ---------- */
+const masterOf = r => r.sizes.includes(r.master) ? r.master : r.sizes[0];
+const shapeOf = s => { const a = s.w / s.h; return a < .9 ? 'tall' : a < 1.3 ? 'square' : a > 2.3 ? 'xwide' : 'wide'; };
+const TURN = { right: 'bottom', left: 'top', center: 'center', top: 'top', bottom: 'bottom' };
+function effective(r, id = size) {
+  const s = sizeOf(id, r.customSize), m = sizeOf(masterOf(r), r.customSize), e = clone(r), to = shapeOf(s);
+  e.small = Math.min(s.w, s.h) < 500;
+  // shortcut: rules only start from a wide master (the usual cover); other masters keep their layout everywhere
+  if (r.autoLayout !== false && id !== masterOf(r) && shapeOf(m) === 'wide' && to !== 'wide') {
+    if (to === 'tall') {
+      e.art.side = TURN[r.art.side] || 'bottom';
+      if (r.art.side !== 'center') [e.symbol.x, e.symbol.y] = [r.symbol.y, r.symbol.x];
+      e.text.y = e.art.side === 'top' ? .72 : .28; e.text.width = Math.min(1, r.text.width + .3);
+    } else if (to === 'square') { e.text.width = Math.min(1, r.text.width + .15); e.art.empty = r.art.empty * .8; }
+    else { e.art.empty = Math.min(.85, r.art.empty + .15); e.text.width = r.text.width * .7; e.symbol.size = r.symbol.size * .9; }
+  }
+  if (id !== masterOf(r) && r.nudge?.[id]) deepMerge(e, clone(r.nudge[id]));
+  return e;
+}
+const isMaster = () => size === masterOf(R);
+const nudged = id => !!R.nudge?.[id] && Object.keys(R.nudge[id]).length > 0;
+// canvas edits (drag, scroll, arrows, bars) change the master, or only this size when it is not the master
+function part(k) {
+  if (isMaster()) return R[k];
+  const e = effective(R)[k];
+  return new Proxy(e, { set(t, key, v) { t[key] = v; const n = ((R.nudge ||= {})[size] ||= {}); (n[k] ||= {})[key] = v; return true; } });
+}
+function resetSize(id) { commit('Reset to master'); delete R.nudge[id]; refresh(true); }
 // run fn at another size, then go back to the active one
 function withSize(s, fn) { try { return fn(setSize(s.w, s.h)); } finally { applySize(); } }
 function draw() {
   applySize();
-  render(ctx, preview || R, assets);
+  render(ctx, effective(preview || R), assets);
+  $('resetSize').hidden = isMaster() || !nudged(size) || view > 0;
   drawBars(); drawSel();
   const b = $('board'); b.classList.toggle('preview', view > 0); b.classList.toggle('col', view === 2); b.classList.toggle('light', !!themeOf(R).light);
   $('ctx').hidden = view > 0; if (view) $('pop').hidden = true;
@@ -83,12 +112,13 @@ function draw() {
   $('board').hidden = view === 3; $('sizesv').hidden = view !== 3; if (view === 3) drawSizes();
 }
 function drawSizes() {
-  const box = $('sizesv'), k = JSON.stringify([R.sizes, R.customSize, size]);
+  const box = $('sizesv'), k = JSON.stringify([R.sizes, R.customSize, size, R.master, Object.keys(R.nudge || {})]);
   if (box.dataset.k !== k) {
     box.dataset.k = k; box.innerHTML = '';
     for (const id of R.sizes) {
       const s = sizeOf(id, R.customSize), h = 220, w = Math.round(h * s.w / s.h);
-      const b = el(`<button class="szc${id === size ? ' on' : ''}" title="Edit at this size"><canvas width="${Math.min(w, 480)}" height="${Math.round(Math.min(w, 480) * s.h / s.w)}"></canvas><span>${esc(s.name)}</span><small class="mono">${s.w} × ${s.h}</small><small class="warn" hidden>Photo too small</small></button>`);
+      const b = el(`<button class="szc${id === size ? ' on' : ''}" title="Edit at this size"><canvas width="${Math.min(w, 480)}" height="${Math.round(Math.min(w, 480) * s.h / s.w)}"></canvas><span>${esc(s.name)}</span><small class="mono">${s.w} × ${s.h}</small><small class="warn" hidden>Photo too small</small>${id === masterOf(R) ? '<small class="tag">Master</small>' : nudged(id) ? '<small class="tag">Edited <i role="button" tabindex="0">Reset to master</i></small>' : ''}</button>`);
+      b.querySelector('i')?.addEventListener('click', e => { e.stopPropagation(); resetSize(id); });
       b.onclick = () => { size = id; view = 0; document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x.dataset.v === '0')); refresh(true); };
       box.append(b);
     }
@@ -96,6 +126,7 @@ function drawSizes() {
   [...box.children].forEach((b, i) => {
     const s = sizeOf(R.sizes[i], R.customSize);
     thumb(b.firstChild, () => lite(R), s);
+    b.ondblclick = () => { commit('Set master size'); R.master = R.sizes[i]; refresh(true); };
     // photos stay pixels: warn when one is smaller than the area it fills at this size
     b.querySelector('.warn').hidden = !withSize(s, k => R.photos.some(p => p.on && assets[p.id] && assets[p.id].width < photoBox(p).w * k));
   });
@@ -108,7 +139,7 @@ function runThumbs() {
   const t0 = performance.now();
   while (thumbQ.length && performance.now() - t0 < 12) {
     const [c, r, s] = thumbQ.shift(); if (!c.isConnected) continue;
-    const go = k => render(c.getContext('2d'), typeof r === 'function' ? r() : r, assets, { scale: k, thumb: true });
+    const go = k => render(c.getContext('2d'), effective(typeof r === 'function' ? r() : r, s ? s.id : size), assets, { scale: k, thumb: true });
     if (s) withSize(s, k => go(c.width / s.w * k)); else go(c.width / W);
   }
   if (thumbQ.length) requestAnimationFrame(runThumbs);
@@ -180,7 +211,7 @@ function fromIdea(I) {
 }
 function placeSymbol(r) {
   const s = r.symbol, side = r.art.side;
-  s.x = side === 'left' ? .2 : side === 'right' ? .8 : .5; s.y = side === 'center' ? .5 : .72; s.size = side === 'center' ? .3 : .2;
+  s.x = side === 'left' ? .2 : side === 'right' ? .8 : side === 'center' ? .5 : .72; s.y = side === 'center' ? .5 : side === 'top' ? .2 : side === 'bottom' ? .8 : .72; s.size = side === 'center' ? .3 : .2;
 }
 function suggest() { suggestions = ideas(R.title + ' ' + (R.cat || ''), [...moods], 6, shift).map(fromIdea); }
 async function runAI(btn, status) {
@@ -301,7 +332,7 @@ const PANELS = {
   },
   styles(box) {
     head(box, 'Styles', 'Hover to preview, click to use');
-    segc(box, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.drawer, () => placeSymbol(R));
+    segc(box, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']], refs.drawer, () => placeSymbol(R));
     for (const [g, list] of Object.entries(STYLE_GROUPS)) {
       box.append(el(`<div class="grp">${g}</div>`));
       const grid = el('<div class="grid three"></div>');
@@ -451,7 +482,7 @@ function buildCtx() {
     title('Lines');
     btn(STYLE_NAMES[R.art.style] + ' ▾', () => setPanel('styles'));
     const cb = btn('Colour', () => setPanel('colours'), '<span class="dot"></span>'); refs.ctx.push(() => cb.firstChild.style.background = themeOf(R).line);
-    pop('Shape', b => { segc(b, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.pop, () => placeSymbol(R)); field(b, 'Density', 'art.density', 0, 1, .01, undefined, refs.pop); field(b, 'Thickness', 'art.weight', 0, 1, .01, undefined, refs.pop); field(b, 'Fade', 'art.empty', 0, 1, .01, undefined, refs.pop); });
+    pop('Shape', b => { segc(b, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']], refs.pop, () => placeSymbol(R)); field(b, 'Density', 'art.density', 0, 1, .01, undefined, refs.pop); field(b, 'Thickness', 'art.weight', 0, 1, .01, undefined, refs.pop); field(b, 'Fade', 'art.empty', 0, 1, .01, undefined, refs.pop); });
     pop('Position', b => { field(b, 'Move', 'art.panX', -.5, .5, .01, pct, refs.pop); field(b, 'Up and down', 'art.panY', -.5, .5, .01, pct, refs.pop); field(b, 'Zoom', 'art.zoom', .5, 2.5, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', 'art.rotate', -180, 180, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', 'art.opacity', 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', 'art.blend', BLENDS, refs.pop); });
     if (R.art.style === 'bars') pop('Bars', b => { segc(b, 'Shape', 'art.barShape', [['pyramid', 'Pyramid'], ['v', 'V'], ['wave', 'Wave'], ['noise', 'Noise']], refs.pop); segc(b, 'Layout', 'art.barLayout', [['linear', 'Straight'], ['radial', 'Radial'], ['orbit', 'Orbit']], refs.pop); field(b, 'Peaks', 'art.peaks', 1, 6, 1, undefined, refs.pop); field(b, 'Lowest bar', 'art.minDepth', 0, 1, .01, undefined, refs.pop); field(b, 'Gap', 'art.gap', 0, 1, .01, undefined, refs.pop); field(b, 'Relief', 'art.relief', 0, 1, .01, undefined, refs.pop); field(b, 'Inner space', 'art.inner', 0, 1, .01, undefined, refs.pop); });
     if (R.art.style === 'pattern') pop('Pattern', b => iconGrid(b, 'art.patternIcon', false, refs.pop));
@@ -512,11 +543,13 @@ board.ondrop = e => { e.preventDefault(); board.classList.remove('dragover'); ad
 
 /* ---------- canvas: select, drag, zoom ---------- */
 function boxOf(id) {
+  const R = effective(cur()); // what is drawn at this size
   if (id === 'symbol') return R.symbol.on && R.symbol.icon !== 'none' ? symbolBox(R.symbol) : null;
   if (id === 'text') { if (!R.text.on) return null; const t = R.text.source === 'title' ? R.title : R.text.source === 'category' ? R.cat : R.text.source === 'series' ? (R.series || R.cat) : R.text.custom; return textLayout(ctx, R.text, t || ' '); }
   const p = R.photos.find(p => 'photo:' + p.id === id); return p && p.on ? photoBox(p) : null;
 }
-const objOf = id => id === 'text' ? R.text : id === 'symbol' ? R.symbol : R.photos.find(p => 'photo:' + p.id === id);
+const cur = () => R;
+const objOf = id => id === 'text' ? part('text') : id === 'symbol' ? part('symbol') : R.photos.find(p => 'photo:' + p.id === id);
 const toCover = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
 function drawSel() {
   const sb = $('selbox'), b = sel === 'art' ? { x: 0, y: 0, w: W, h: H } : boxOf(sel);
@@ -533,7 +566,7 @@ cv.onpointerdown = e => {
   const hit = order.find(id => { const b = boxOf(id); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) || 'art';
   if (hit !== sel) { sel = hit; rebuild = true; }
   const o = hit === 'art' ? null : objOf(hit);
-  drag = { hit, x0: x, y0: y, ox: o ? o.x : R.art.panX, oy: o ? o.y : R.art.panY, moved: false };
+  const A = part('art'); drag = { hit, x0: x, y0: y, o: o || A, ox: o ? o.x : A.panX, oy: o ? o.y : A.panY, moved: false };
   cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); refresh();
 };
 cv.onpointermove = e => {
@@ -542,9 +575,9 @@ cv.onpointermove = e => {
   if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; commit(drag.hit === 'art' ? 'Moved lines' : 'Moved ' + (drag.hit.startsWith('photo') ? 'photo' : drag.hit)); hideTip(); }
   if (drag.hit === 'art') {
     let px = drag.ox + dx, py = drag.oy + dy; const sx = Math.abs(px) < .012, sy = Math.abs(py) < .012;
-    R.art.panX = clamp(sx ? 0 : px, -.5, .5); R.art.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
+    drag.o.panX = clamp(sx ? 0 : px, -.5, .5); drag.o.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
   } else {
-    const o = objOf(drag.hit); let nx = drag.ox + dx, ny = drag.oy + dy;
+    const o = drag.o; let nx = drag.ox + dx, ny = drag.oy + dy;
     if (drag.hit === 'text' && o.align !== 'center') { o.x = nx; o.y = ny; guides(false, Math.abs(ny - .5) < .012); if (Math.abs(ny - .5) < .012) o.y = .5; }
     else { const sx = Math.abs(nx - .5) < .012, sy = Math.abs(ny - .5) < .012; o.x = sx ? .5 : nx; o.y = sy ? .5 : ny; guides(sx, sy); }
   }
@@ -558,9 +591,7 @@ cv.addEventListener('wheel', e => {
   if (performance.now() - wheelT > 600) commit(sel === 'art' ? 'Zoomed lines' : 'Resized ' + sel.split(':')[0]);
   wheelT = performance.now(); hideTip();
   const f = e.deltaY < 0 ? 1.05 : 1 / 1.05, P = selPhoto();
-  if (sel === 'art') R.art.zoom = clamp(R.art.zoom * f, .5, 2.5);
-  else if (sel === 'symbol') R.symbol.size = clamp(R.symbol.size * f, .02, 1);
-  else if (sel === 'text') R.text.size = clamp(R.text.size * f, .02, 1);
+  if (sel === 'art' || sel === 'symbol' || sel === 'text') { const o = part(sel === 'art' ? 'art' : sel), k = sel === 'art' ? 'zoom' : 'size'; o[k] = sel === 'art' ? clamp(o[k] * f, .5, 2.5) : clamp(o[k] * f, .02, 1); }
   else if (P) P.scale = clamp(P.scale * f, .1, 1.2);
   refresh();
 }, { passive: false });
@@ -569,8 +600,8 @@ cv.ondblclick = () => { if (sel === 'text') setPanel('text'); else if (sel.start
 /* ---------- scale bars: bottom = across, left = up/down, right = size ---------- */
 function barSpec() {
   const P = selPhoto();
-  if (sel === 'art') return { o: R.art, x: ['panX', -.5, .5, 0], y: ['panY', -.5, .5, 0], z: ['zoom', .5, 2.5, 1], cap: ['Move', 'Up', 'Zoom'], fx: v => (v > 0 ? '+' : '') + pct(v), fz: v => pct(v) + '%' };
-  const o = sel === 'symbol' ? R.symbol : sel === 'text' ? R.text : P; if (!o) return null;
+  if (sel === 'art') return { o: part('art'), x: ['panX', -.5, .5, 0], y: ['panY', -.5, .5, 0], z: ['zoom', .5, 2.5, 1], cap: ['Move', 'Up', 'Zoom'], fx: v => (v > 0 ? '+' : '') + pct(v), fz: v => pct(v) + '%' };
+  const o = sel === 'symbol' ? part('symbol') : sel === 'text' ? part('text') : P; if (!o) return null;
   const z = P ? ['scale', .1, 1.2, .42] : ['size', 0, 1, sel === 'text' ? .45 : .2];
   return { o, x: ['x', 0, 1, .5], y: ['y', 0, 1, .5], z, cap: ['Across', 'Down', 'Size'], fx: v => pct(v), fz: v => pct(v) + '%' };
 }
@@ -650,7 +681,7 @@ const frontMatter = () => `ogImage: /images/${fileName('jpg')}\nogImageAlt: "${a
 const shareLink = () => location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify({ ...R, photos: [] }))));
 async function blobOf(fmt, scale, s = activeSize()) {
   const c = new OffscreenCanvas(Math.round(s.w * scale), Math.round(s.h * scale));
-  withSize(s, k => render(c.getContext('2d'), R, assets, { scale: k * scale }));
+  withSize(s, k => render(c.getContext('2d'), effective(R, s.id), assets, { scale: k * scale }));
   return c.convertToBlob({ type: fmt === 'jpg' ? 'image/jpeg' : 'image/png', quality: .9 });
 }
 async function download(fmt, scale, s = activeSize()) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blobOf(fmt, scale, s)); a.download = fileName(fmt, s); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + a.download); }
@@ -695,7 +726,7 @@ document.addEventListener('keydown', e => {
   else if ((k === 'delete' || k === 'backspace') && selPhoto()) removeSel();
   else if (k.startsWith('arrow')) {
     e.preventDefault(); const st = e.shiftKey ? .02 : .004;
-    const o = sel === 'art' ? null : objOf(sel), kx = o ? 'x' : 'panX', ky = o ? 'y' : 'panY', t = o || R.art;
+    const o = sel === 'art' ? null : objOf(sel), kx = o ? 'x' : 'panX', ky = o ? 'y' : 'panY', t = o || part('art');
     commit('Nudged ' + (o ? sel.split(':')[0] : 'lines'));
     if (k === 'arrowleft') t[kx] -= st; if (k === 'arrowright') t[kx] += st; if (k === 'arrowup') t[ky] -= st; if (k === 'arrowdown') t[ky] += st;
     refresh();
