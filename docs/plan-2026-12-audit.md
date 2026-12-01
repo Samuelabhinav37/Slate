@@ -17,6 +17,6 @@ Goal: the fastest way to a cover in your own style, in every size, on your blog,
 
 ## Not in this round
 
-- More Looks (30 or more): after step 6 shows which kinds hold up.
+- More Looks: 30 now; add more once people use these
 - Background removal and AI photo tools: need a model or a service.
 - Cloud save: Slate stays accountless.
