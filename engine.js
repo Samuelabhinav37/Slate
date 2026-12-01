@@ -100,7 +100,7 @@ const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 &
 export const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${a})`; };
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-function layer(scale) { const c = new OffscreenCanvas(Math.ceil(W * scale), Math.ceil(H * scale)); const x = c.getContext('2d', { willReadFrequently: true }); x.scale(scale, scale); return [c, x]; }
+function layer(scale) { const c = new OffscreenCanvas(Math.ceil(W * scale), Math.ceil(H * scale)); const x = c.getContext('2d'); x.scale(scale, scale); return [c, x]; }
 export function focus(A) { return { x: A.side === 'left' ? W * .3 : A.side === 'right' ? W * .7 : W * .5, y: A.side === 'top' ? H * .32 : A.side === 'bottom' ? H * .68 : H * .5 }; }
 
 /* ---------- art styles: draw(c, r, A, t) in 1200x630 space ---------- */
@@ -536,7 +536,7 @@ export function textLayout(c, T, text, kick = '') {
   const lh = size * lerp(.95, 1.4, T.leading), bw = Math.max(...lines.map(l => c.measureText(l).width), 10), bh = lh * lines.length;
   const ks = kick ? Math.max(11, size * .24) : 0, kh = kick ? ks * 2.1 : 0;
   let x = T.align === 'left' ? T.x * W : T.align === 'right' ? T.x * W - bw : T.x * W - bw / 2, y = T.y * H - bh / 2;
-  if (T.fit !== false) { const m = Math.min(W, H) * .05; x = clamp(x, m, Math.max(m, W - m - bw)); y = clamp(y, m + kh, Math.max(m + kh, H - m - bh)); }
+  if (T.fit !== false) { const m = 0; x = clamp(x, m, Math.max(m, W - m - bw)); y = clamp(y, m + kh, Math.max(m + kh, H - m - bh)); }
   return { lines, size, lh, x, y, w: bw, h: bh, f, kick, ks, kh };
 }
 const relLum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
@@ -551,7 +551,9 @@ function lumUnder(ctx, x, y, w, h) {
 }
 
 /* ---------- the whole cover ---------- */
-export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
+// the main cover keeps its last line layer: dragging text or shapes leaves the lines as they are
+let artCache = { key: '', cv: null, busy: null };
+export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false } = {}) {
   const t = themeOf(R), r = rng(hash(R.title) + R.seed * 7919), Art = R.art, f = focus(Art);
   ctx.save(); ctx.setTransform(scale, 0, 0, scale, 0, 0);
   // 1. background
@@ -566,8 +568,12 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
   drawTexture(ctx, R, 'under');
   // 2. art on its own layer, then faded on the empty side
   let artLayer = null;
-  if (Art.on && Art.style !== 'plain') {
-    const [cv, a] = layer(scale); artLayer = cv;
+  const artKey = !thumb && JSON.stringify([Art, B.glow, t, R.title, R.seed, W, H, scale]);
+  if (Art.on && Art.style !== 'plain' && artKey && artKey === artCache.key) {
+    artLayer = artCache.cv;
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Art.opacity; ctx.globalCompositeOperation = Art.blend; ctx.drawImage(artLayer, 0, 0); ctx.restore();
+  } else if (Art.on && Art.style !== 'plain') {
+    const [cv, a] = layer(scale); artLayer = cv; if (artKey) artCache = { key: artKey, cv, busy: null };
     // grow just enough while panned so the edge of the art never shows
     const px = Art.panX || 0, py = Art.panY || 0, grow = 1 + 2 * Math.max(Math.abs(px), Math.abs(py));
     a.save(); a.translate(W / 2 + px * W, H / 2 + py * H); a.rotate(Art.rotate * Math.PI / 180); a.scale(Art.zoom * grow, Art.zoom * grow); a.translate(-W / 2, -H / 2);
@@ -603,7 +609,8 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
   // decor reads where the lines are from a small copy of the art layer
   if (R.decor?.on) {
     let busy = () => false;
-    if (artLayer) { const sw = 160, sh = Math.max(1, Math.round(160 * H / W)), sm = new OffscreenCanvas(sw, sh), sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(artLayer, 0, 0, sw, sh); const d = sx.getImageData(0, 0, sw, sh).data; // thin lines are faint after shrinking, so look at the 5 x 5 cells around the point
+    if (artLayer) { const sw = 160, sh = Math.max(1, Math.round(160 * H / W)); let d = artLayer === artCache.cv && artCache.busy;
+      if (!d) { const sm = new OffscreenCanvas(sw, sh), sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(artLayer, 0, 0, sw, sh); d = sx.getImageData(0, 0, sw, sh).data; if (artLayer === artCache.cv) artCache.busy = d; } // thin lines are faint after shrinking, so look at the 5 x 5 cells around the point
       busy = (x, y) => { const cx = Math.floor(x / W * sw), cy = Math.floor(y / H * sh); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = cx + i, Y = cy + j; if (X >= 0 && Y >= 0 && X < sw && Y < sh && d[(Y * sw + X) * 4 + 3] > 18) return true; } return false; }; }
     drawDecor(ctx, R, t, busy);
   }
@@ -663,7 +670,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     const out = treated(snap, { id: 'fx', treat: F.fx, amount: F.fxAmount, contrast: 0, bright: 0, invert: 0, nocache: true }, ft, cvs.width, cvs.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
-  if (!thumb && (F.grain > 0 || F.paper > 0)) {
+  if (!thumb && !fast && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
     let blot = 0;
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {

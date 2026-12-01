@@ -112,7 +112,7 @@ function withSize(s, fn) { try { return fn(setSize(s.w, s.h)); } finally { apply
 function draw() {
   applySize();
   withFonts(preview || R, draw);
-  render(ctx, effective(preview || R), assets);
+  render(ctx, effective(preview || R), assets, { fast: moving });
   $('resetSize').hidden = isMaster() || !nudged(size) || view > 0;
   drawBars(); drawSel();
   const b = $('board'); b.classList.toggle('preview', view > 0); b.classList.toggle('col', view === 2); b.classList.toggle('light', !!themeOf(R).light);
@@ -912,7 +912,7 @@ $('selbox').querySelectorAll('i').forEach(h => h.onpointerdown = e => {
   const b = boxOf(sel); if (!b) return;
   const c = [b.x + b.w / 2, b.y + b.h / 2], [x, y] = toCover(e), d0 = Math.max(4, Math.hypot(x - c[0], y - c[1]));
   const o = objOf(sel), it = selItem(), orig = clone(o), T = sel === 'text' ? part('text') : null;
-  commit('Resized ' + (it ? itemName(it) : sel.split(':')[0]).toLowerCase()); h.setPointerCapture(e.pointerId); hideTip();
+  commit('Resized ' + (it ? itemName(it) : sel.split(':')[0]).toLowerCase()); h.setPointerCapture(e.pointerId); hideTip(); clearTimeout(moveT); moving = true;
   h.onpointermove = ev => {
     const [mx, my] = toCover(ev), f = Math.hypot(mx - c[0], my - c[1]) / d0;
     if (it) {
@@ -924,8 +924,21 @@ $('selbox').querySelectorAll('i').forEach(h => h.onpointerdown = e => {
     else if ('size' in o) o.size = clamp(orig.size * f, .02, 1);
     refresh();
   };
-  h.onpointerup = () => { h.onpointermove = null; refresh(true); };
+  h.onpointerup = () => { h.onpointermove = null; settle(); refresh(true); };
 });
+// rotate handle: items, stickers and photos turn freely, snapping to every 45 degrees (Shift for 15)
+const rotOf = () => selItem() || selSticker() || selPhoto();
+$('rot').onpointerdown = e => {
+  e.stopPropagation(); e.preventDefault(); const o = rotOf(), b = boxOf(sel); if (!o || !b) return;
+  const c = [b.x + b.w / 2, b.y + b.h / 2], r = $('rot');
+  commit('Turned ' + (selItem() ? itemName(o) : sel.split(':')[0]).toLowerCase()); r.setPointerCapture(e.pointerId); clearTimeout(moveT); moving = true;
+  r.onpointermove = ev => {
+    const [mx, my] = toCover(ev); let a = Math.atan2(my - c[1], mx - c[0]) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180;
+    const st = ev.shiftKey ? 15 : 45, near = Math.round(a / st) * st; if (ev.shiftKey || Math.abs(a - near) < 4) a = near;
+    o.rotate = Math.round(a); refresh();
+  };
+  r.onpointerup = () => { r.onpointermove = null; settle(); refresh(true); };
+};
 
 /* ---------- Add menu ---------- */
 $('addBtn').onclick = e => { e.stopPropagation(); $('addMenu').hidden = !$('addMenu').hidden; };
@@ -1060,10 +1073,13 @@ function drawSel() {
   const sb = $('selbox'), b = sel === 'art' ? { x: 0, y: 0, w: W, h: H } : boxOf(sel);
   if (!b || view) { sb.style.display = 'none'; return; }
   const x0 = clamp(b.x, 0, W), y0 = clamp(b.y, 0, H), x1 = clamp(b.x + b.w, 0, W), y1 = clamp(b.y + b.h, 0, H);
+  sb.classList.toggle('turn', !!rotOf()); sb.style.transform = rotOf()?.rotate ? `rotate(${rotOf().rotate}deg)` : '';
   Object.assign(sb.style, { display: 'block', left: x0 / W * 100 + '%', top: y0 / H * 100 + '%', width: (x1 - x0) / W * 100 + '%', height: (y1 - y0) / H * 100 + '%' });
 }
 const guides = (gx, gy) => { $('gx').style.display = gx ? 'block' : 'none'; $('gy').style.display = gy ? 'block' : 'none'; };
-let drag = null;
+let drag = null, moving = false, moveT = 0;
+// while something moves the cover skips its slowest finish (grain), then draws it in full once it stops
+const settle = (ms = 0) => { clearTimeout(moveT); moving = true; moveT = setTimeout(() => { moving = false; refresh(); }, ms); };
 cv.onpointerdown = e => {
   if (view) return;
   closePop();
@@ -1078,7 +1094,7 @@ cv.onpointerdown = e => {
 cv.onpointermove = e => {
   if (!drag) return;
   const [x, y] = toCover(e), dx = (x - drag.x0) / W, dy = (y - drag.y0) / H;
-  if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; commit(drag.hit === 'art' ? 'Moved lines' : 'Moved ' + (drag.hit.startsWith('photo') ? 'photo' : drag.hit)); hideTip(); }
+  if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; clearTimeout(moveT); moving = true; commit(drag.hit === 'art' ? 'Moved lines' : 'Moved ' + (drag.hit.startsWith('photo') ? 'photo' : drag.hit)); hideTip(); }
   if (drag.hit === 'art') {
     let px = drag.ox + dx, py = drag.oy + dy; const sx = Math.abs(px) < .012, sy = Math.abs(py) < .012;
     drag.o.panX = clamp(sx ? 0 : px, -.5, .5); drag.o.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
@@ -1091,13 +1107,13 @@ cv.onpointermove = e => {
   }
   refresh();
 };
-cv.onpointerup = () => { drag = null; cv.classList.remove('grabbing'); guides(false, false); };
+cv.onpointerup = () => { if (drag?.moved) settle(); drag = null; cv.classList.remove('grabbing'); guides(false, false); };
 let wheelT = 0;
 cv.addEventListener('wheel', e => {
   if (view || e.ctrlKey || e.metaKey || vz > 1) return;   // the stage zooms and pans the view
   e.preventDefault();
   if (performance.now() - wheelT > 600) commit(sel === 'art' ? 'Zoomed lines' : 'Resized ' + sel.split(':')[0]);
-  wheelT = performance.now(); hideTip();
+  wheelT = performance.now(); hideTip(); settle(250);
   const f = e.deltaY < 0 ? 1.05 : 1 / 1.05, P = selPhoto();
   if (sel === 'art' || sel === 'symbol' || sel === 'text') { const o = part(sel === 'art' ? 'art' : sel), k = sel === 'art' ? 'zoom' : 'size'; o[k] = sel === 'art' ? clamp(o[k] * f, .5, 2.5) : clamp(o[k] * f, .02, 1); }
   else if (P) P.scale = clamp(P.scale * f, .1, 1.2);
@@ -1132,9 +1148,9 @@ for (const [id, axis] of [['bx', 'x'], ['by', 'y'], ['bz', 'z']]) {
     let v = a + clamp(f, 0, 1) * (b - a); if (Math.abs(v - mid) < (b - a) * .015) v = mid;
     s.o[k] = +v.toFixed(3); refresh();
   };
-  bar.onpointerdown = e => { commit('Changed ' + (barSpec()?.cap[{ x: 0, y: 1, z: 2 }[axis]] || '').toLowerCase()); bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); hideTip(); at(e); };
+  bar.onpointerdown = e => { clearTimeout(moveT); moving = true; commit('Changed ' + (barSpec()?.cap[{ x: 0, y: 1, z: 2 }[axis]] || '').toLowerCase()); bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); hideTip(); at(e); };
   bar.onpointermove = e => bar.classList.contains('drag') && at(e);
-  bar.onpointerup = () => bar.classList.remove('drag');
+  bar.onpointerup = () => { bar.classList.remove('drag'); settle(); };
   bar.ondblclick = () => { const s = barSpec(); if (!s) return; commit('Reset ' + s.cap[{ x: 0, y: 1, z: 2 }[axis]].toLowerCase()); const [k, , , mid] = s[axis]; s.o[k] = mid; refresh(); };
 }
 
