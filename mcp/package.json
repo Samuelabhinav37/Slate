@@ -1,0 +1,14 @@
+{
+  "name": "slate-mcp",
+  "version": "1.0.0",
+  "description": "Let AI tools work on the cover open in Slate",
+  "type": "module",
+  "bin": { "slate-mcp": "server.js" },
+  "main": "server.js",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,654 @@
+import { W, H, THEME_GROUPS, THEMES, ICONS, FONTS, STYLE_GROUPS, STYLE_NAMES, TREATMENTS, TREAT_NAMES, render, defaultRecipe, themeOf, photoBox, symbolBox, textLayout } from './engine.js';
+import { ideas, MOODS } from './ideas.js';
+import { askAI, getKey, setKey } from './ai.js';
+
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const clone = o => JSON.parse(JSON.stringify(o));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full: looks are a nicety */ } };
+const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+const set = (o, p, v) => { const k = p.split('.'), last = k.pop(); k.reduce((a, x) => a[x], o)[last] = v; };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const rnd = (a, b) => +(a + Math.random() * (b - a)).toFixed(2);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ALL_STYLES = Object.values(STYLE_GROUPS).flat().filter(s => s !== 'plain');
+const FX = TREATMENTS.filter(t => !['original', 'soft'].includes(t));
+const BLENDS = [['source-over', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['difference', 'Difference'], ['lighten', 'Lighten'], ['darken', 'Darken'], ['luminosity', 'Luminosity']];
+const iconSvg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
+const deepMerge = (a, b) => { for (const [k, v] of Object.entries(b || {})) a[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? deepMerge(a[k], v) : v; return a; };
+const normalize = r => deepMerge(defaultRecipe(r.title || 'Untitled', r.cat || ''), r);
+
+/* ---------- state ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
+const assets = {};                         // photo id -> ImageBitmap (not saved)
+let R, sel = 'art', panel = 'ideas', view = 0, preview = null, nextId = 1, shift = 0;
+let suggestions = [], aiLooks = [], aiNote = '';
+const past = [], future = [];
+const moods = new Set(load('slate:moods', ['Dark']));
+let looks = load('slate:looks', []), rolls = [];
+
+await Promise.all(Object.entries(FONTS).map(([n, f]) => new FontFace(n, `url(fonts/${f.file})`, { weight: f.w }).load().then(x => document.fonts.add(x)).catch(() => {})));
+
+function start() {
+  const fromLink = location.hash.startsWith('#r=') && (() => { try { return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))); } catch { return null; } })();
+  R = normalize(fromLink || load('slate:current', null) || { title: 'Two-Key Lock (Public-Key Cryptography)', cat: 'Cryptography', symbol: { icon: 'key' } });
+  R.photos = [];
+  if (fromLink) history.replaceState(null, '', location.pathname);
+}
+
+/* ---------- history ---------- */
+function commit(label) { past.push({ r: JSON.stringify(R), label }); if (past.length > 100) past.shift(); future.length = 0; }
+function undo() { const p = past.pop(); if (!p) return; future.push({ r: JSON.stringify(R), label: p.label }); R = JSON.parse(p.r); fixSel(); refresh(true); toast('Undid: ' + p.label); }
+function redo() { const f = future.pop(); if (!f) return; past.push({ r: JSON.stringify(R), label: f.label }); R = JSON.parse(f.r); fixSel(); refresh(true); toast('Redid: ' + f.label); }
+function fixSel() { if (!boxOf(sel) && sel !== 'art') sel = 'art'; }
+
+/* ---------- drawing ---------- */
+let raf = 0, saveT = 0, rebuild = false;
+const refs = { drawer: [], ctx: [], pop: [] };
+function refresh(full) {
+  if (full) rebuild = true;
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(() => {
+    if (rebuild) { rebuild = false; buildDrawer(); buildCtx(); }
+    draw();
+    for (const f of [...refs.drawer, ...refs.ctx, ...refs.pop]) f();
+    $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+    if (document.activeElement !== $('title')) $('title').value = R.title;
+    clearTimeout(saveT); saveT = setTimeout(() => { store('slate:current', { ...R, photos: [] }); queueCompare(); }, 300);
+  });
+}
+function draw() {
+  render(ctx, preview || R, assets);
+  drawBars(); drawSel();
+  const b = $('board'); b.classList.toggle('preview', view > 0); b.classList.toggle('col', view === 2); b.classList.toggle('light', !!themeOf(R).light);
+  $('ctx').hidden = view > 0; if (view) $('pop').hidden = true;
+  if (view) { $('hdr').style.backgroundImage = `url(${cv.toDataURL('image/jpeg', .85)})`; $('htitle').textContent = R.title; $('hcat').textContent = R.cat || 'Field notes'; }
+  $('fav').classList.toggle('on', looks.some(l => l.key === lookKey()));
+}
+
+// thumbnails render a frame at a time so the page never stalls
+const thumbQ = [];
+function thumb(canvas, recipe) { thumbQ.push([canvas, recipe]); if (thumbQ.length === 1) requestAnimationFrame(runThumbs); }
+function runThumbs() {
+  const t0 = performance.now();
+  while (thumbQ.length && performance.now() - t0 < 12) { const [c, r] = thumbQ.shift(); if (c.isConnected) render(c.getContext('2d'), typeof r === 'function' ? r() : r, assets, { scale: c.width / W, thumb: true }); }
+  if (thumbQ.length) requestAnimationFrame(runThumbs);
+}
+function card(recipe, label, small, { w = 300, onPick, hover = true } = {}) {
+  const b = el(`<button class="card"><canvas width="${w}" height="${Math.round(w * .525)}"></canvas><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ''}</button>`);
+  thumb(b.firstChild, recipe);
+  if (hover) { b.onmouseenter = () => { preview = typeof recipe === 'function' ? recipe() : recipe; draw(); }; b.onmouseleave = () => { preview = null; draw(); }; }
+  b.onclick = () => { preview = null; onPick(); };
+  return b;
+}
+const lite = r => ({ ...r, finish: { ...r.finish, grain: 0, paper: 0 } });
+
+/* ---------- controls (shared by panels and popovers) ---------- */
+const pct = v => Math.round(v * 100);
+function field(box, label, path, min = 0, max = 1, step = .01, fmt, refsArr = refs.drawer) {
+  fmt = fmt || (min >= 0 && max <= 1 ? pct : v => (+v).toFixed(step >= 1 ? 0 : 2));
+  const f = el(`<div class="field"><div class="lb"><span>${label}</span><span class="mono"></span></div><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"></div>`);
+  const i = f.querySelector('input'), o = f.querySelector('.mono');
+  i.onpointerdown = i.onkeydown = () => { if (!i.dataset.c) { commit('Changed ' + label.toLowerCase()); i.dataset.c = 1; } };
+  i.onchange = () => delete i.dataset.c;
+  i.oninput = () => { set(R, path, +i.value); refresh(); };
+  refsArr.push(() => { const v = get(R, path); if (v == null) return; i.value = v; o.textContent = fmt(v); });
+  box.append(f); return f;
+}
+function segc(box, label, path, opts, refsArr = refs.drawer, after) {
+  const f = el(`<div class="field">${label ? `<div class="lb"><span>${label}</span></div>` : ''}<div class="seg"></div></div>`), s = f.lastChild;
+  for (const [v, l] of opts) { const b = el(`<button data-v="${v}">${l}</button>`); b.onclick = () => { commit('Changed ' + (label || path).toLowerCase()); const cur = get(R, path); set(R, path, typeof cur === 'number' ? +v : typeof cur === 'boolean' ? v === 'true' : v); after?.(); refresh(); }; s.append(b); }
+  refsArr.push(() => s.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(get(R, path)))));
+  box.append(f); return f;
+}
+function togglec(box, label, path, refsArr = refs.drawer) {
+  const f = el(`<div class="tg"><span>${label}</span><button class="sw2" aria-label="${label}"></button></div>`), b = f.lastChild;
+  b.onclick = () => { commit((get(R, path) ? 'Turned off ' : 'Turned on ') + label.toLowerCase()); set(R, path, !get(R, path)); refresh(true); };
+  refsArr.push(() => b.classList.toggle('on', !!get(R, path)));
+  box.append(f); return f;
+}
+function selectc(box, label, path, opts, refsArr = refs.drawer) {
+  const f = el(`<div class="field"><div class="lb"><span>${label}</span></div><select class="sel"></select></div>`), s = f.lastChild;
+  for (const [v, l] of opts) s.append(new Option(l, v));
+  s.onchange = () => { commit('Changed ' + label.toLowerCase()); set(R, path, s.value); refresh(); };
+  refsArr.push(() => { s.value = get(R, path); });
+  box.append(f); return f;
+}
+function iconGrid(box, path, withNone, refsArr = refs.drawer) {
+  const g = el('<div class="icons"></div>');
+  for (const [k, p] of Object.entries(ICONS)) {
+    if (k === 'none' && !withNone) continue;
+    const b = el(`<button title="${k}" aria-label="${k}">${p ? iconSvg(p) : '–'}</button>`);
+    b.onclick = () => { commit('Changed symbol'); set(R, path, k); if (path === 'symbol.icon') R.symbol.on = k !== 'none'; refresh(); };
+    b.onmouseenter = () => { preview = clone(R); set(preview, path, k); draw(); }; b.onmouseleave = () => { preview = null; draw(); };
+    refsArr.push(() => b.classList.toggle('on', get(R, path) === k)); g.append(b);
+  }
+  box.append(g);
+}
+
+/* ---------- ideas ---------- */
+function fromIdea(I) {
+  const r = normalize({ title: R.title, cat: R.cat, series: R.series });
+  r.photos = clone(R.photos); r.text = clone(R.text);
+  r.theme = I.theme; r.seed = I.seed ?? Math.floor(Math.random() * 1e6);
+  Object.assign(r.art, { style: I.style, side: I.side });
+  for (const k of ['density', 'weight', 'empty']) if (I[k] != null) r.art[k] = clamp(+I[k], 0, 1);
+  r.symbol.icon = I.icon || 'none'; r.symbol.on = r.symbol.icon !== 'none';
+  placeSymbol(r);
+  r.finish.fx = I.fx || 'none'; if (r.finish.fx !== 'none') Object.assign(r.finish, { fxAmount: .35, fxMix: .85 });
+  r.finish.grunge = I.grunge || 0;
+  return r;
+}
+function placeSymbol(r) {
+  const s = r.symbol, side = r.art.side;
+  s.x = side === 'left' ? .2 : side === 'right' ? .8 : .5; s.y = side === 'center' ? .5 : .72; s.size = side === 'center' ? .3 : .2;
+}
+function suggest() { suggestions = ideas(R.title + ' ' + (R.cat || ''), [...moods], 6, shift).map(fromIdea); }
+async function runAI(btn, status) {
+  if (!getKey()) { toast('Add your Claude API key in Settings'); setPanel('settings'); return; }
+  btn.classList.add('busy'); status.className = 'status'; status.textContent = 'Asking Claude for ideas';
+  try {
+    const out = await askAI({ title: R.title, category: R.cat, note: aiNote, moods: [...moods] });
+    aiLooks = out.map(l => ({ r: fromIdea({ ...l, fx: l.effect }), why: l.why }));
+    status.textContent = '';
+    refresh(true);
+  } catch (e) { status.className = 'status err'; status.textContent = e.message || 'Could not reach Claude'; }
+  btn.classList.remove('busy');
+}
+
+/* ---------- shuffle (Space / C / S) ---------- */
+function randColours() { R.theme = pick(Object.keys(THEMES)); R.custom = null; R.bg.type = pick(['linear', 'linear', 'radial', 'solid']); R.bg.angle = rnd(0, 1); R.bg.glow = rnd(.2, .8); }
+function randShapes() {
+  const A = R.art; A.style = pick(ALL_STYLES); A.side = pick(['left', 'right', 'right', 'center']);
+  A.density = rnd(.25, .8); A.weight = rnd(.2, .7); A.empty = A.side === 'center' ? rnd(0, .4) : rnd(.35, .7);
+  A.barShape = pick(['pyramid', 'v', 'wave', 'noise']); A.barLayout = pick(['linear', 'linear', 'radial', 'orbit']); A.peaks = 1 + Math.floor(Math.random() * 4); A.minDepth = rnd(0, .5); A.gap = rnd(0, .5); A.relief = rnd(.3, 1);
+  A.panX = A.panY = 0; A.zoom = 1; R.seed = Math.floor(Math.random() * 1e6); placeSymbol(R);
+}
+function shuffle(kind) {
+  commit(kind === 'C' ? 'Shuffled colours' : kind === 'S' ? 'Shuffled shapes' : 'Shuffled');
+  if (kind !== 'S') randColours();
+  if (kind !== 'C') randShapes();
+  rolls.unshift(JSON.stringify(R)); rolls = rolls.slice(0, 24);
+  refresh(true);
+}
+
+/* ---------- My looks ---------- */
+const lookKey = () => JSON.stringify({ ...R, photos: [] });
+function toggleFav() {
+  const k = lookKey(), i = looks.findIndex(l => l.key === k);
+  if (i >= 0) { looks.splice(i, 1); toast('Removed from My looks'); }
+  else {
+    const c = new OffscreenCanvas(300, 158); render(c.getContext('2d'), lite(R), assets, { scale: .25, thumb: true });
+    c.convertToBlob({ type: 'image/jpeg', quality: .8 }).then(b => { const fr = new FileReader(); fr.onload = () => { looks.unshift({ key: k, img: fr.result, name: STYLE_NAMES[R.art.style] + ', ' + THEMES[R.theme].name }); looks = looks.slice(0, 60); store('slate:looks', looks); refresh(true); }; fr.readAsDataURL(b); });
+    toast('Saved to My looks');
+  }
+  store('slate:looks', looks); refresh(true);
+}
+
+/* ---------- drawer panels ---------- */
+const drawer = $('drawer');
+function setPanel(p) { panel = p; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === p)); refresh(true); }
+$('rail').onclick = e => { const b = e.target.closest('button[data-p]'); if (b) setPanel(b.dataset.p); };
+
+function buildDrawer() {
+  const keep = drawer.scrollTop; drawer.innerHTML = ''; refs.drawer = [];
+  PANELS[panel](drawer);
+  drawer.scrollTop = keep;
+}
+const head = (box, t, sub) => { box.append(el(`<h3>${t}</h3>`)); if (sub) box.append(el(`<p class="sub">${sub}</p>`)); };
+const h4 = (box, t, s) => box.append(el(`<h4>${t}${s ? `<span>${s}</span>` : ''}</h4>`));
+
+const PANELS = {
+  ideas(box) {
+    head(box, 'Ideas', 'Type a title, pick a mood, get a good start');
+    const ask = el(`<div class="ask"><textarea id="q" spellcheck="false" aria-label="Post title"></textarea><input id="qcat" placeholder="Category, for example Cryptography" aria-label="Category"><input id="qnote" placeholder="Note for AI, for example calm and minimal" aria-label="Note for AI"><div class="row"><span class="sp"></span><button class="ai" id="aiBtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>Ask AI</button><button class="go" id="goBtn">Suggest</button></div></div>`);
+    box.append(ask);
+    const q = ask.querySelector('#q'), qc = ask.querySelector('#qcat'), qn = ask.querySelector('#qnote');
+    q.value = R.title; qc.value = R.cat || ''; qn.value = aiNote;
+    q.onfocus = qc.onfocus = () => commit('Changed title');
+    q.oninput = () => { R.title = q.value.replace(/\n/g, ' '); refresh(); };
+    qc.oninput = () => { R.cat = qc.value; refresh(); };
+    qn.oninput = () => aiNote = qn.value;
+    q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); shift = 0; suggest(); refresh(true); } };
+    ask.querySelector('#goBtn').onclick = () => { shift = 0; suggest(); refresh(true); };
+    const chips = el('<div class="chips"></div>');
+    for (const m of MOODS) { const b = el(`<button class="chip${moods.has(m) ? ' on' : ''}">${m}</button>`); b.onclick = () => { moods.has(m) ? moods.delete(m) : moods.add(m); store('slate:moods', [...moods]); shift = 0; suggest(); refresh(true); }; chips.append(b); }
+    box.append(chips);
+    const status = el('<p class="status"></p>'); box.append(status);
+    ask.querySelector('#aiBtn').onclick = e => runAI(e.currentTarget, status);
+    if (aiLooks.length) {
+      h4(box, 'From AI', 'Hover to preview');
+      const g = el('<div class="grid"></div>');
+      aiLooks.forEach(l => g.append(card(lite(l.r), STYLE_NAMES[l.r.art.style] + ', ' + THEMES[l.r.theme].name, l.why, { onPick: () => use(l.r, 'Picked an AI look') })));
+      box.append(g);
+    }
+    if (!suggestions.length) suggest();
+    h4(box, 'A good start', 'Hover to preview');
+    const g = el('<div class="grid"></div>');
+    suggestions.forEach(r => g.append(card(lite(r), STYLE_NAMES[r.art.style] + ', ' + THEMES[r.theme].name, null, { onPick: () => use(r, 'Picked a look') })));
+    box.append(g);
+    const more = el('<button class="btn">More ideas</button>'); more.onclick = () => { shift += 6; suggest(); refresh(true); }; box.append(more);
+  },
+  styles(box) {
+    head(box, 'Styles', 'Hover to preview, click to use');
+    segc(box, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.drawer, () => placeSymbol(R));
+    for (const [g, list] of Object.entries(STYLE_GROUPS)) {
+      box.append(el(`<div class="grp">${g}</div>`));
+      const grid = el('<div class="grid three"></div>');
+      for (const st of list) { const b = card(() => ({ ...lite(R), photos: [], art: { ...R.art, style: st } }), STYLE_NAMES[st], null, { w: 200, onPick: () => { commit('Changed style'); R.art.style = st; refresh(true); } }); refs.drawer.push(() => b.classList.toggle('on', R.art.style === st)); grid.append(b); }
+      box.append(grid);
+    }
+  },
+  colours(box) {
+    head(box, 'Colours', 'Hover a swatch to preview');
+    for (const [g, list] of Object.entries(THEME_GROUPS)) {
+      box.append(el(`<div class="grp">${g}</div>`));
+      const sw = el('<div class="sw"></div>');
+      for (const k of Object.keys(list)) {
+        const t = THEMES[k], b = el(`<button title="${t.name}" aria-label="${t.name}" style="background:linear-gradient(135deg,${t.bg},${t.bg2})"><i style="background:${t.line};box-shadow:-10px 0 0 ${t.acc}"></i></button>`);
+        b.onclick = () => { commit('Changed colours'); R.theme = k; R.custom = null; refresh(); };
+        b.onmouseenter = () => { preview = { ...R, theme: k, custom: null }; draw(); }; b.onmouseleave = () => { preview = null; draw(); };
+        refs.drawer.push(() => b.classList.toggle('on', R.theme === k && !R.custom)); sw.append(b);
+      }
+      box.append(sw);
+    }
+    h4(box, 'Your own colours');
+    const cols = el('<div class="colors"></div>');
+    for (const [k, l] of [['bg', 'Back'], ['bg2', 'Back 2'], ['line', 'Lines'], ['acc', 'Accent']]) {
+      const lab = el(`<label>${l}<input type="color"></label>`), i = lab.lastChild;
+      i.onpointerdown = () => commit('Changed ' + l.toLowerCase() + ' colour');
+      i.oninput = () => { R.custom = { ...(R.custom || {}), [k]: i.value }; refresh(); };
+      refs.drawer.push(() => { i.value = themeOf(R)[k]; }); cols.append(lab);
+    }
+    box.append(cols);
+    h4(box, 'Background');
+    segc(box, '', 'bg.type', [['linear', 'Gradient'], ['radial', 'Radial'], ['solid', 'Solid']]);
+    field(box, 'Angle', 'bg.angle', 0, 1, .01, v => Math.round(v * 360) + '°');
+    field(box, 'Glow', 'bg.glow');
+  },
+  photos(box) {
+    head(box, 'Photos', 'Add up to 3 and mix them with the lines');
+    if (R.photos.length < 3) { const d = el('<button class="drop-z"><b>Add photos</b>or drop them on the cover</button>'); d.onclick = () => $('file').click(); box.append(d); }
+    if (R.photos.length) {
+      h4(box, 'On the cover');
+      const list = el('<div class="plist"></div>');
+      R.photos.forEach((p, i) => {
+        const row = el(`<button class="prow${sel === 'photo:' + p.id ? ' on' : ''}"><img alt=""><span>Photo ${i + 1}</span><small class="mono">${TREAT_NAMES[p.treat]}</small></button>`);
+        const c = document.createElement('canvas'); c.width = 108; c.height = 60; c.getContext('2d').drawImage(assets[p.id], 0, 0, 108, 60); row.querySelector('img').src = c.toDataURL();
+        row.onclick = () => { sel = 'photo:' + p.id; refresh(true); }; list.append(row);
+      });
+      box.append(list);
+    }
+    const P = selPhoto();
+    if (!P) { if (R.photos.length) box.append(el('<p class="note" style="margin-top:14px">Click a photo to change its effect</p>')); return; }
+    h4(box, 'Effect', 'Hover to preview');
+    const g = el('<div class="grid three"></div>'), i = R.photos.indexOf(P);
+    for (const t of TREATMENTS) {
+      const mk = () => { const r = lite(R); r.photos = clone(R.photos); r.photos[i].treat = t; return r; };
+      const b = card(mk, TREAT_NAMES[t], null, { w: 200, onPick: () => { commit('Changed photo effect'); P.treat = t; refresh(true); } });
+      refs.drawer.push(() => b.classList.toggle('on', P.treat === t)); g.append(b);
+    }
+    box.append(g);
+  },
+  text(box) {
+    head(box, 'Text', 'Most covers look best without it');
+    togglec(box, 'Show text', 'text.on');
+    if (!R.text.on) return;
+    segc(box, 'Says', 'text.source', [['title', 'Title'], ['category', 'Category'], ['series', 'Series'], ['custom', 'Own']], refs.drawer, () => rebuild = true);
+    if (R.text.source === 'custom') { const f = el('<div class="field"><input class="txt" placeholder="Your words"></div>'), i = f.firstChild; i.value = R.text.custom; i.onfocus = () => commit('Changed text'); i.oninput = () => { R.text.custom = i.value; refresh(); }; box.append(f); }
+    h4(box, 'Font', 'Hover to preview');
+    const fl = el('<div class="fonts"></div>');
+    for (const name of Object.keys(FONTS)) {
+      const b = el(`<button style="font-family:'${name}'">${name}</button>`);
+      b.onclick = () => { commit('Changed font'); R.text.font = name; refresh(); };
+      b.onmouseenter = () => { preview = { ...R, text: { ...R.text, font: name } }; draw(); }; b.onmouseleave = () => { preview = null; draw(); };
+      refs.drawer.push(() => b.classList.toggle('on', R.text.font === name)); fl.append(b);
+    }
+    box.append(fl);
+    textFields(box, refs.drawer);
+  },
+  effects(box) {
+    head(box, 'Effects', 'Applies to the whole cover');
+    const g = el('<div class="grid three"></div>');
+    for (const t of ['none', ...FX]) {
+      const mk = () => ({ ...R, finish: { ...R.finish, fx: t, fxAmount: R.finish.fx === 'none' ? .35 : R.finish.fxAmount, grain: 0, paper: 0 } });
+      const b = card(mk, t === 'none' ? 'None' : TREAT_NAMES[t], null, { w: 200, onPick: () => { commit('Changed effect'); if (R.finish.fx === 'none') R.finish.fxAmount = .35; R.finish.fx = t; refresh(true); } });
+      refs.drawer.push(() => b.classList.toggle('on', R.finish.fx === t)); g.append(b);
+    }
+    box.append(g);
+    if (R.finish.fx !== 'none') { field(box, 'Strength', 'finish.fxAmount'); field(box, 'Mix', 'finish.fxMix'); segc(box, 'Colour', 'finish.fxColor', [['theme', 'Theme'], ['mono', 'Black & white']]); }
+    h4(box, 'Finish');
+    field(box, 'Grain', 'finish.grain'); field(box, 'Paper', 'finish.paper'); field(box, 'Grunge', 'finish.grunge');
+    field(box, 'Vignette', 'finish.vignette'); field(box, 'Scanlines', 'finish.scan');
+    segc(box, 'Frame', 'finish.frame', [['0', 'None'], ['1', 'Line'], ['2', 'Crop marks']]);
+  },
+  looks(box) {
+    head(box, 'My looks', 'Covers you saved with the heart (F)');
+    if (!looks.length) box.append(el('<p class="note">Nothing saved yet</p>'));
+    const g = el('<div class="grid"></div>');
+    looks.forEach((l, i) => {
+      const b = el(`<button class="card"><img alt="" src="${l.img}"><span>${esc(l.name)}</span><span class="x" title="Remove" role="button">×</span></button>`);
+      b.onclick = e => { if (e.target.classList.contains('x')) { looks.splice(i, 1); store('slate:looks', looks); refresh(true); return; } use({ ...JSON.parse(l.key), title: R.title, cat: R.cat, photos: R.photos }, 'Used a saved look'); };
+      g.append(b);
+    });
+    box.append(g);
+    if (rolls.length) {
+      h4(box, 'Recent shuffles');
+      const g2 = el('<div class="grid three"></div>');
+      rolls.forEach(r => g2.append(card(() => lite(JSON.parse(r)), '', null, { w: 200, onPick: () => use(JSON.parse(r), 'Went back to a shuffle') })));
+      box.append(g2);
+    }
+  },
+  settings(box) {
+    head(box, 'Settings');
+    h4(box, 'Claude API key');
+    box.append(el('<p class="note">Used only for Ask AI. It stays in this browser and is never part of the page. Get one at console.anthropic.com</p>'));
+    const f = el('<div class="field"><input class="txt" type="password" placeholder="sk-ant-..." autocomplete="off" aria-label="Claude API key"></div>'), i = f.firstChild;
+    i.value = getKey(); box.append(f);
+    const s = el('<button class="btn">Save key</button>'); s.onclick = () => { setKey(i.value); toast(i.value ? 'Key saved' : 'Key removed'); }; box.append(s);
+    if (getKey()) { const r = el('<button class="btn danger">Remove key</button>'); r.onclick = () => { setKey(''); refresh(true); toast('Key removed'); }; box.append(r); }
+    h4(box, 'Site folder');
+    box.append(el(`<p class="note">Save writes the cover into <code>public/images</code> of the folder you pick. ${siteDir ? 'Now: <b>' + esc(siteDir.name) + '</b>' : 'None picked yet'}</p>`));
+    const pk = el('<button class="btn">Pick folder</button>'); pk.onclick = () => pickSite(); box.append(pk);
+    h4(box, 'AI tools');
+    box.append(el(`<p class="note">AI tools like Claude Code can connect and edit the cover with you. ${bridgeState()}</p>`));
+    const br = window.slate.bridge;
+    if (br) { const f = el('<div class="tg"><span>Let AI tools connect</span><button class="sw2" aria-label="Let AI tools connect"></button></div>'), b = f.lastChild; b.classList.toggle('on', br.wanted()); b.onclick = () => { br.allow(!br.wanted()); b.classList.toggle('on', br.wanted()); }; box.append(f); }
+    h4(box, 'Help');
+    const t = el('<button class="btn">Show the first tip again</button>'); t.onclick = () => { localStorage.removeItem('slate:tip'); $('tip').hidden = false; }; box.append(t);
+  },
+};
+function use(r, label) { commit(label); const keepPhotos = R.photos; R = normalize(clone(r)); R.photos = keepPhotos; refresh(true); }
+function textFields(box, arr) {
+  field(box, 'Size', 'text.size', 0, 1, .01, undefined, arr); field(box, 'Letter spacing', 'text.tracking', -.3, 1, .01, pct, arr);
+  field(box, 'Line height', 'text.leading', 0, 1, .01, undefined, arr); field(box, 'Width', 'text.width', 0, 1, .01, undefined, arr);
+  togglec(box, 'Capitals', 'text.upper', arr);
+  segc(box, 'Align', 'text.align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], arr);
+  segc(box, 'Colour', 'text.color', [['ink', 'Ink'], ['acc', 'Accent'], ['line', 'Lines']], arr);
+}
+
+/* ---------- context toolbar + popovers ---------- */
+const selPhoto = () => R.photos.find(p => 'photo:' + p.id === sel);
+const pp = k => `photos.${R.photos.indexOf(selPhoto())}.${k}`;
+function buildCtx() {
+  const c = $('ctx'); c.innerHTML = ''; refs.ctx = [];
+  const btn = (label, fn, html) => { const b = el(`<button>${html || ''}${label}</button>`); b.onclick = () => fn(b); c.append(b); return b; };
+  const pop = (label, build) => btn(label, b => openPop(b, build));
+  const div = () => c.append(el('<span class="d"></span>'));
+  const title = t => c.append(el(`<span class="t">${t}</span>`));
+  const P = selPhoto();
+  if (sel === 'art') {
+    title('Lines');
+    btn(STYLE_NAMES[R.art.style] + ' ▾', () => setPanel('styles'));
+    const cb = btn('Colour', () => setPanel('colours'), '<span class="dot"></span>'); refs.ctx.push(() => cb.firstChild.style.background = themeOf(R).line);
+    pop('Shape', b => { segc(b, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], refs.pop, () => placeSymbol(R)); field(b, 'Density', 'art.density', 0, 1, .01, undefined, refs.pop); field(b, 'Thickness', 'art.weight', 0, 1, .01, undefined, refs.pop); field(b, 'Fade', 'art.empty', 0, 1, .01, undefined, refs.pop); });
+    pop('Position', b => { field(b, 'Move', 'art.panX', -.5, .5, .01, pct, refs.pop); field(b, 'Up and down', 'art.panY', -.5, .5, .01, pct, refs.pop); field(b, 'Zoom', 'art.zoom', .5, 2.5, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', 'art.rotate', -180, 180, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', 'art.opacity', 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', 'art.blend', BLENDS, refs.pop); });
+    if (R.art.style === 'bars') pop('Bars', b => { segc(b, 'Shape', 'art.barShape', [['pyramid', 'Pyramid'], ['v', 'V'], ['wave', 'Wave'], ['noise', 'Noise']], refs.pop); segc(b, 'Layout', 'art.barLayout', [['linear', 'Straight'], ['radial', 'Radial'], ['orbit', 'Orbit']], refs.pop); field(b, 'Peaks', 'art.peaks', 1, 6, 1, undefined, refs.pop); field(b, 'Lowest bar', 'art.minDepth', 0, 1, .01, undefined, refs.pop); field(b, 'Gap', 'art.gap', 0, 1, .01, undefined, refs.pop); field(b, 'Relief', 'art.relief', 0, 1, .01, undefined, refs.pop); field(b, 'Inner space', 'art.inner', 0, 1, .01, undefined, refs.pop); });
+    if (R.art.style === 'pattern') pop('Pattern', b => iconGrid(b, 'art.patternIcon', false, refs.pop));
+    div(); btn('Shuffle', () => shuffle('S'));
+    const hb = btn('', () => { commit(R.art.on ? 'Hid lines' : 'Showed lines'); R.art.on = !R.art.on; refresh(); }); refs.ctx.push(() => hb.textContent = R.art.on ? 'Hide' : 'Show');
+  } else if (sel === 'symbol') {
+    title('Symbol');
+    pop('Icon', b => iconGrid(b, 'symbol.icon', true, refs.pop));
+    pop('Size', b => { field(b, 'Size', 'symbol.size', 0, 1, .01, undefined, refs.pop); field(b, 'Line', 'symbol.stroke', 0, 1, .01, undefined, refs.pop); field(b, 'Glow', 'symbol.glow', 0, 1, .01, undefined, refs.pop); });
+    pop('Colour', b => segc(b, 'Colour', 'symbol.color', [['acc', 'Accent'], ['line', 'Lines'], ['ink', 'Ink']], refs.pop));
+    div(); btn('Centre', () => { commit('Centred symbol'); R.symbol.x = .5; R.symbol.y = .5; refresh(); });
+    btn('Remove', () => { commit('Removed symbol'); R.symbol.on = false; sel = 'art'; refresh(true); });
+  } else if (sel === 'text') {
+    title('Text');
+    btn(R.text.font + ' ▾', () => setPanel('text'));
+    pop('Size', b => textFields(b, refs.pop));
+    div(); btn('Centre', () => { commit('Centred text'); R.text.x = .5; R.text.y = .5; R.text.align = 'center'; refresh(); });
+    btn('Hide', () => { commit('Hid text'); R.text.on = false; sel = 'art'; refresh(true); });
+  } else if (P) {
+    title('Photo ' + (R.photos.indexOf(P) + 1));
+    btn(TREAT_NAMES[P.treat] + ' ▾', () => setPanel('photos'));
+    pop('Adjust', b => { field(b, 'Strength', pp('amount'), 0, 1, .01, undefined, refs.pop); field(b, 'Contrast', pp('contrast'), -1, 1, .01, pct, refs.pop); field(b, 'Brightness', pp('bright'), -1, 1, .01, pct, refs.pop); segc(b, 'Invert', pp('invert'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    pop('Shape', b => { segc(b, 'Shape', pp('mask'), [['rect', 'Square'], ['rounded', 'Round'], ['circle', 'Circle'], ['arch', 'Arch'], ['fade', 'Fade']], refs.pop); segc(b, 'Border', pp('border'), [['false', 'Off'], ['true', 'On']], refs.pop); });
+    pop('Size', b => { field(b, 'Size', pp('scale'), .1, 1.2, .01, v => pct(v) + '%', refs.pop); field(b, 'Turn', pp('rotate'), -45, 45, 1, v => Math.round(v) + '°', refs.pop); field(b, 'Opacity', pp('opacity'), 0, 1, .01, undefined, refs.pop); selectc(b, 'Blend', pp('blend'), BLENDS, refs.pop); });
+    div(); btn('Delete', removeSel);
+  }
+}
+let popFor = null;
+function openPop(b, build) {
+  const p = $('pop');
+  if (!p.hidden && popFor === b.textContent) { closePop(); return; }
+  closePop(); popFor = b.textContent; b.classList.add('open');
+  p.innerHTML = ''; refs.pop = []; build(p); p.hidden = false;
+  const sr = $('stage').getBoundingClientRect(), br = b.getBoundingClientRect();
+  p.style.left = clamp(br.left - sr.left - 20, 10, sr.width - 290) + 'px';
+  refresh();
+}
+function closePop() { $('pop').hidden = true; popFor = null; refs.pop = []; document.querySelectorAll('.ctx .open').forEach(x => x.classList.remove('open')); }
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#pop, #ctx')) closePop(); if (!e.target.closest('.menu, #saveBtn, #histBtn')) closeMenus(); });
+
+/* ---------- photos ---------- */
+async function addPhotos(files) {
+  for (const f of [...files].filter(f => f.type.startsWith('image/'))) {
+    if (R.photos.length >= 3) { toast('Up to 3 photos'); break; }
+    let bmp; try { bmp = await createImageBitmap(f); } catch { toast('Could not read that image'); continue; }
+    const id = nextId++, n = R.photos.length; assets[id] = bmp; commit('Added a photo');
+    R.photos.push({ id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false });
+    sel = 'photo:' + id;
+  }
+  if (panel !== 'photos') setPanel('photos'); else refresh(true);
+}
+function removeSel() { const i = R.photos.findIndex(p => 'photo:' + p.id === sel); if (i < 0) return; commit('Deleted a photo'); R.photos.splice(i, 1); sel = 'art'; refresh(true); }
+$('file').onchange = e => { addPhotos(e.target.files); e.target.value = ''; };
+const board = $('board');
+board.ondragover = e => { e.preventDefault(); board.classList.add('dragover'); };
+board.ondragleave = () => board.classList.remove('dragover');
+board.ondrop = e => { e.preventDefault(); board.classList.remove('dragover'); addPhotos(e.dataTransfer.files); };
+
+/* ---------- canvas: select, drag, zoom ---------- */
+function boxOf(id) {
+  if (id === 'symbol') return R.symbol.on && R.symbol.icon !== 'none' ? symbolBox(R.symbol) : null;
+  if (id === 'text') { if (!R.text.on) return null; const t = R.text.source === 'title' ? R.title : R.text.source === 'category' ? R.cat : R.text.source === 'series' ? (R.series || R.cat) : R.text.custom; return textLayout(ctx, R.text, t || ' '); }
+  const p = R.photos.find(p => 'photo:' + p.id === id); return p && p.on ? photoBox(p) : null;
+}
+const objOf = id => id === 'text' ? R.text : id === 'symbol' ? R.symbol : R.photos.find(p => 'photo:' + p.id === id);
+const toCover = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
+function drawSel() {
+  const sb = $('selbox'), b = sel === 'art' ? { x: 0, y: 0, w: W, h: H } : boxOf(sel);
+  if (!b || view) { sb.style.display = 'none'; return; }
+  const x0 = clamp(b.x, 0, W), y0 = clamp(b.y, 0, H), x1 = clamp(b.x + b.w, 0, W), y1 = clamp(b.y + b.h, 0, H);
+  Object.assign(sb.style, { display: 'block', left: x0 / W * 100 + '%', top: y0 / H * 100 + '%', width: (x1 - x0) / W * 100 + '%', height: (y1 - y0) / H * 100 + '%' });
+}
+const guides = (gx, gy) => { $('gx').style.display = gx ? 'block' : 'none'; $('gy').style.display = gy ? 'block' : 'none'; };
+let drag = null;
+cv.onpointerdown = e => {
+  if (view) return;
+  closePop();
+  const [x, y] = toCover(e), order = ['text', 'symbol', ...R.photos.map(p => 'photo:' + p.id).reverse()];
+  const hit = order.find(id => { const b = boxOf(id); return b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) || 'art';
+  if (hit !== sel) { sel = hit; rebuild = true; }
+  const o = hit === 'art' ? null : objOf(hit);
+  drag = { hit, x0: x, y0: y, ox: o ? o.x : R.art.panX, oy: o ? o.y : R.art.panY, moved: false };
+  cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); refresh();
+};
+cv.onpointermove = e => {
+  if (!drag) return;
+  const [x, y] = toCover(e), dx = (x - drag.x0) / W, dy = (y - drag.y0) / H;
+  if (!drag.moved) { if (Math.hypot(x - drag.x0, y - drag.y0) < 3) return; drag.moved = true; commit(drag.hit === 'art' ? 'Moved lines' : 'Moved ' + (drag.hit.startsWith('photo') ? 'photo' : drag.hit)); hideTip(); }
+  if (drag.hit === 'art') {
+    let px = drag.ox + dx, py = drag.oy + dy; const sx = Math.abs(px) < .012, sy = Math.abs(py) < .012;
+    R.art.panX = clamp(sx ? 0 : px, -.5, .5); R.art.panY = clamp(sy ? 0 : py, -.5, .5); guides(sx, sy);
+  } else {
+    const o = objOf(drag.hit); let nx = drag.ox + dx, ny = drag.oy + dy;
+    if (drag.hit === 'text' && o.align !== 'center') { o.x = nx; o.y = ny; guides(false, Math.abs(ny - .5) < .012); if (Math.abs(ny - .5) < .012) o.y = .5; }
+    else { const sx = Math.abs(nx - .5) < .012, sy = Math.abs(ny - .5) < .012; o.x = sx ? .5 : nx; o.y = sy ? .5 : ny; guides(sx, sy); }
+  }
+  refresh();
+};
+cv.onpointerup = () => { drag = null; cv.classList.remove('grabbing'); guides(false, false); };
+let wheelT = 0;
+cv.addEventListener('wheel', e => {
+  if (view) return;
+  e.preventDefault();
+  if (performance.now() - wheelT > 600) commit(sel === 'art' ? 'Zoomed lines' : 'Resized ' + sel.split(':')[0]);
+  wheelT = performance.now(); hideTip();
+  const f = e.deltaY < 0 ? 1.05 : 1 / 1.05, P = selPhoto();
+  if (sel === 'art') R.art.zoom = clamp(R.art.zoom * f, .5, 2.5);
+  else if (sel === 'symbol') R.symbol.size = clamp(R.symbol.size * f, .02, 1);
+  else if (sel === 'text') R.text.size = clamp(R.text.size * f, .02, 1);
+  else if (P) P.scale = clamp(P.scale * f, .1, 1.2);
+  refresh();
+}, { passive: false });
+cv.ondblclick = () => { if (sel === 'text') setPanel('text'); else if (sel.startsWith('photo')) setPanel('photos'); else if (sel === 'art') setPanel('styles'); };
+
+/* ---------- scale bars: bottom = across, left = up/down, right = size ---------- */
+function barSpec() {
+  const P = selPhoto();
+  if (sel === 'art') return { o: R.art, x: ['panX', -.5, .5, 0], y: ['panY', -.5, .5, 0], z: ['zoom', .5, 2.5, 1], cap: ['Move', 'Up', 'Zoom'], fx: v => (v > 0 ? '+' : '') + pct(v), fz: v => pct(v) + '%' };
+  const o = sel === 'symbol' ? R.symbol : sel === 'text' ? R.text : P; if (!o) return null;
+  const z = P ? ['scale', .1, 1.2, .42] : ['size', 0, 1, sel === 'text' ? .45 : .2];
+  return { o, x: ['x', 0, 1, .5], y: ['y', 0, 1, .5], z, cap: ['Across', 'Down', 'Size'], fx: v => pct(v), fz: v => pct(v) + '%' };
+}
+function drawBars() {
+  const s = barSpec(); for (const id of ['bx', 'by', 'bz']) $(id).hidden = !s || !!view; if (!s) return;
+  const fr = ([k, a, b]) => (s.o[k] - a) / (b - a);
+  $('hx').style.left = `calc(${clamp(fr(s.x), 0, 1) * 100}% - 16px)`; $('hx').textContent = s.fx(s.o[s.x[0]]);
+  $('hy').style.top = `calc(${clamp(fr(s.y), 0, 1) * 100}% - 9px)`; $('hy').textContent = s.fx(s.o[s.y[0]]);
+  $('hz').style.top = `calc(${(1 - clamp(fr(s.z), 0, 1)) * 100}% - 9px)`; $('hz').textContent = s.fz(s.o[s.z[0]]);
+  [$('cx').textContent, $('cy').textContent, $('cz').textContent] = s.cap;
+  $('bx').title = s.cap[0] + '. Double-click to reset'; $('by').title = s.cap[1] + '. Double-click to reset'; $('bz').title = s.cap[2] + '. Double-click to reset';
+}
+for (const [id, axis] of [['bx', 'x'], ['by', 'y'], ['bz', 'z']]) {
+  const bar = $(id);
+  const at = e => {
+    const s = barSpec(); if (!s) return; const [k, a, b, mid] = s[axis], r = bar.getBoundingClientRect();
+    let f = axis === 'x' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height; if (axis === 'z') f = 1 - f;
+    let v = a + clamp(f, 0, 1) * (b - a); if (Math.abs(v - mid) < (b - a) * .015) v = mid;
+    s.o[k] = +v.toFixed(3); refresh();
+  };
+  bar.onpointerdown = e => { commit('Changed ' + (barSpec()?.cap[{ x: 0, y: 1, z: 2 }[axis]] || '').toLowerCase()); bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); hideTip(); at(e); };
+  bar.onpointermove = e => bar.classList.contains('drag') && at(e);
+  bar.onpointerup = () => bar.classList.remove('drag');
+  bar.ondblclick = () => { const s = barSpec(); if (!s) return; commit('Reset ' + s.cap[{ x: 0, y: 1, z: 2 }[axis]].toLowerCase()); const [k, , , mid] = s[axis]; s.o[k] = mid; refresh(); };
+}
+
+/* ---------- compare strip ---------- */
+const CMP = ['contours', 'fan', 'ribbon', 'waves', 'ring', 'band', 'bars', 'burst', 'constellation', 'fluid', 'concentric', 'orbit'];
+let cmpKey = '';
+function queueCompare() {
+  if ($('compare').classList.contains('closed')) return;
+  const k = JSON.stringify({ ...R, art: { ...R.art, style: 0 }, photos: R.photos.length });
+  if (k === cmpKey) { [...$('strip').children].forEach(b => b.classList.toggle('on', b.dataset.s === R.art.style)); return; }
+  cmpKey = k; const s = $('strip'); s.innerHTML = '';
+  for (const st of CMP) {
+    const b = card(() => ({ ...lite(R), art: { ...R.art, style: st } }), STYLE_NAMES[st], null, { w: 260, onPick: () => { commit('Changed style'); R.art.style = st; refresh(true); } });
+    b.dataset.s = st; b.classList.toggle('on', R.art.style === st); s.append(b);
+  }
+}
+$('cmpT').onclick = () => { const c = $('compare'); c.classList.toggle('closed'); store('slate:cmp', c.classList.contains('closed')); cmpKey = ''; queueCompare(); };
+if (load('slate:cmp', false)) $('compare').classList.add('closed');
+
+/* ---------- top bar ---------- */
+$('title').oninput = e => { R.title = e.target.value; refresh(); };
+$('title').onfocus = () => commit('Changed title');
+$('undo').onclick = undo; $('redo').onclick = redo; $('fav').onclick = toggleFav;
+$('views').onclick = e => { const v = e.target.closest('button')?.dataset.v; if (v == null) return; view = +v; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); refresh(); };
+function menu(id, anchor, items) {
+  const m = $(id); closeMenus(); m.innerHTML = '';
+  for (const it of items) { if (it === '-') { m.append(el('<hr>')); continue; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
+  const r = anchor.getBoundingClientRect(); m.hidden = false; m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.min(innerWidth - m.offsetWidth - 10, r.right - m.offsetWidth) + 'px';
+}
+const closeMenus = () => { $('saveMenu').hidden = $('histMenu').hidden = true; };
+$('histBtn').onclick = e => {
+  const items = [{ label: 'Now', small: '', on: true, fn: () => {} }, ...past.slice(-20).reverse().map((p, i) => ({ label: p.label, small: i ? '' : 'last change', fn: () => { for (let k = 0; k <= i; k++) undo(); } }))];
+  if (items.length === 1) items.push({ label: 'No changes yet', fn: () => {} });
+  menu('histMenu', e.currentTarget, items);
+};
+$('saveBtn').onclick = e => menu('saveMenu', e.currentTarget, [
+  { label: siteDir ? 'Save into ' + siteDir.name : 'Save into my site', small: siteDir ? 'public/images' : 'pick folder once', fn: saveToSite },
+  { label: 'Download JPG', small: '1200 × 630', fn: () => download('jpg', 1) },
+  { label: 'Download PNG, sharp', small: '2400 × 1260', fn: () => download('png', 2) },
+  '-',
+  { label: 'Copy front matter', small: 'ogImage', fn: () => copy(frontMatter(), 'Front matter copied') },
+  { label: 'Copy link to this cover', fn: () => copy(shareLink(), 'Link copied') },
+  { label: 'Copy recipe', small: 'JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Recipe copied') },
+  { label: 'Paste recipe', fn: pasteRecipe },
+]);
+
+/* ---------- saving ---------- */
+const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover';
+const fileName = fmt => slug() + (fmt === 'jpg' ? '.og.jpg' : '.png');
+const altText = () => `Abstract ${STYLE_NAMES[R.art.style].toLowerCase()} lines in ${THEMES[R.theme].name.toLowerCase()} colours${R.symbol.on && R.symbol.icon !== 'none' ? ' with a ' + R.symbol.icon + ' symbol' : ''}`;
+const frontMatter = () => `ogImage: /images/${fileName('jpg')}\nogImageAlt: "${altText()}"`;
+const shareLink = () => location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify({ ...R, photos: [] }))));
+async function blobOf(fmt, scale) { const c = new OffscreenCanvas(W * scale, H * scale); render(c.getContext('2d'), R, assets, { scale }); return c.convertToBlob({ type: fmt === 'jpg' ? 'image/jpeg' : 'image/png', quality: .9 }); }
+async function download(fmt, scale) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blobOf(fmt, scale)); a.download = fileName(fmt); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloaded ' + a.download); }
+async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); } catch { prompt('Copy this', text); } }
+async function pasteRecipe() {
+  let t; try { t = await navigator.clipboard.readText(); } catch { t = prompt('Paste a recipe'); }
+  try { const r = JSON.parse(t); if (!r.art || !r.theme) throw 0; use(r, 'Pasted a recipe'); toast('Recipe pasted'); } catch { toast('That is not a Slate recipe'); }
+}
+// site folder (File System Access, Chrome and Edge)
+const idb = (mode, fn) => new Promise((ok, no) => { const r = indexedDB.open('slate', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => { const q = fn(r.result.transaction('h', mode).objectStore('h')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }; r.onerror = () => no(r.error); });
+let siteDir = await idb('readonly', s => s.get('site')).catch(() => null);
+async function pickSite() {
+  if (!window.showDirectoryPicker) { toast('Saving into a folder needs Chrome or Edge'); return null; }
+  try { siteDir = await showDirectoryPicker({ mode: 'readwrite', id: 'slate-site' }); await idb('readwrite', s => s.put(siteDir, 'site')); refresh(true); toast('Saving into ' + siteDir.name); return siteDir; } catch { return null; }
+}
+async function saveToSite() {
+  if (!siteDir && !(await pickSite())) { if (!window.showDirectoryPicker) download('jpg', 1); return; }
+  if ((await siteDir.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await siteDir.requestPermission({ mode: 'readwrite' })) !== 'granted') { toast('Slate needs permission to write there'); return; }
+  let dir = siteDir;
+  try { dir = await (await siteDir.getDirectoryHandle('public')).getDirectoryHandle('images', { create: true }); } catch { /* not a site repo: save at the top of the folder */ }
+  const fh = await dir.getFileHandle(fileName('jpg'), { create: true }), w = await fh.createWritable();
+  await w.write(await blobOf('jpg', 1)); await w.close();
+  copy(frontMatter(), `Saved ${fileName('jpg')}. Front matter copied`);
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select')) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && k === 's') { e.preventDefault(); saveToSite(); return; }
+  if (mod) return;
+  if (e.code === 'Space') { e.preventDefault(); shuffle('A'); }
+  else if (k === 'c') shuffle('C');
+  else if (k === 's') shuffle('S');
+  else if (k === 'f') toggleFav();
+  else if (k === 'escape') { closePop(); closeMenus(); if (sel !== 'art') { sel = 'art'; refresh(true); } }
+  else if ((k === 'delete' || k === 'backspace') && selPhoto()) removeSel();
+  else if (k.startsWith('arrow')) {
+    e.preventDefault(); const st = e.shiftKey ? .02 : .004;
+    const o = sel === 'art' ? null : objOf(sel), kx = o ? 'x' : 'panX', ky = o ? 'y' : 'panY', t = o || R.art;
+    commit('Nudged ' + (o ? sel.split(':')[0] : 'lines'));
+    if (k === 'arrowleft') t[kx] -= st; if (k === 'arrowright') t[kx] += st; if (k === 'arrowup') t[ky] -= st; if (k === 'arrowdown') t[ky] += st;
+    refresh();
+  }
+});
+
+/* ---------- tip + toast ---------- */
+function hideTip() { if (!$('tip').hidden) { $('tip').hidden = true; localStorage.setItem('slate:tip', '1'); } }
+$('tipX').onclick = hideTip;
+$('tip').hidden = !!localStorage.getItem('slate:tip');
+function toast(t) { const n = $('toast'); n.textContent = t; n.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => n.classList.remove('on'), 2200); }
+
+/* ---------- AI tools bridge: one small API the MCP link (and the console) drive ---------- */
+let bridge = { state: 'off' };
+const bridgeState = () => bridge.state === 'on' ? 'Connected now.' : 'Run the Slate MCP server on your computer to connect. See the README.';
+window.slate = {
+  version: 1,
+  get: () => clone({ ...R, photos: R.photos.map(({ id, ...p }) => ({ id, ...p })) }),
+  set: (r, label = 'AI changed the cover') => { commit(label); const ph = R.photos; R = normalize(clone(r)); R.photos = ph; fixSel(); refresh(true); return true; },
+  patch: (p, label = 'AI changed the cover') => { commit(label); const ph = R.photos; deepMerge(R, clone({ ...p, photos: undefined })); R.photos = ph; if (p.photos) p.photos.forEach((q, i) => R.photos[i] && Object.assign(R.photos[i], q)); fixSel(); refresh(true); return true; },
+  undo: () => { undo(); return true; },
+  shuffle: kind => { shuffle(kind || 'A'); return window.slate.get(); },
+  ideas: (title, m = []) => ideas(title || R.title, m).map(fromIdea),
+  snapshot: async (scale = .5) => { const b = await blobOf('jpg', scale); return new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); },
+  options: () => ({ styles: STYLE_GROUPS, themes: Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, t.name])), icons: Object.keys(ICONS), effects: ['none', ...FX], photoEffects: TREATMENTS, fonts: Object.keys(FONTS), blends: BLENDS.map(b => b[0]) }),
+  frontMatter, altText, shareLink,
+  setBridge(state) { bridge.state = state; $('live').hidden = state !== 'on'; if (panel === 'settings') refresh(true); },
+};
+
+start();
+refresh(true);
+import('./bridge.js').catch(() => {});
