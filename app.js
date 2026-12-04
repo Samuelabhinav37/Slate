@@ -523,7 +523,7 @@ const PANELS = {
     head(box, 'Save', 'Every size comes from this one cover');
     nested = true; try { PANELS.make(box); } finally { nested = false; }
     downloadPanel(box);
-    const list = el('<div class="mlist"></div>'); for (const it of saveItems()) addItem(list, it); box.append(list);
+    const list = el('<div class="mlist"></div>'); for (const it of exportItems()) addItem(list, it); box.append(list);
   },
   make(box) {
     head(box, 'What are you making?', 'Pick one or more. Every size is drawn from this one design');
@@ -1155,7 +1155,7 @@ function openPop(b, build) {
   refresh();
 }
 function closePop() { $('pop').hidden = true; popFor = null; refs.pop = []; document.querySelectorAll('.ctx .open').forEach(x => x.classList.remove('open')); }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#pop, #ctx')) closePop(); if (!e.target.closest('.menu, #saveBtn, #histBtn')) closeMenus(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#pop, #ctx')) closePop(); if (!e.target.closest('.menu, #saveBtn, #histBtn, #slateBtn')) closeMenus(); });
 
 /* ---------- photos stay across reloads: the files live in IndexedDB, the recipe keeps their settings ---------- */
 let dbP;
@@ -1377,29 +1377,55 @@ function menu(id, anchor, items, top) {
   for (const it of items) { if (it === '-') { m.append(el('<hr>')); continue; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
   const r = anchor.getBoundingClientRect(); m.hidden = false; m.style.top = r.bottom + 6 + 'px'; m.style.left = Math.min(innerWidth - m.offsetWidth - 10, r.right - m.offsetWidth) + 'px';
 }
-const closeMenus = () => { $('saveMenu').hidden = $('histMenu').hidden = true; };
-$('histBtn').onclick = e => {
+const closeMenus = () => { $('saveMenu').hidden = $('histMenu').hidden = $('slateMenu').hidden = true; };
+function showHistory(anchor) {
   const items = [{ label: 'Now', small: '', on: true, fn: () => {} }, ...past.slice(-20).reverse().map((p, i) => ({ label: p.label, small: i ? '' : 'last change', fn: () => { for (let k = 0; k <= i; k++) undo(); } }))];
   if (items.length === 1) items.push({ label: 'No changes yet', fn: () => {} });
-  menu('histMenu', e.currentTarget, items);
+  menu('histMenu', anchor, items);
+}
+$('histBtn').onclick = e => showHistory(e.currentTarget);
+// the Slate menu holds the file things: new, open, save, history, settings
+$('slateBtn').onclick = e => {
+  const b = e.currentTarget; if (!$('slateMenu').hidden) return closeMenus();
+  menu('slateMenu', b, [
+    { label: 'New cover', small: 'N', fn: () => newCover() },
+    { label: 'Open project', fn: openProject },
+    { label: 'Save project', small: 'with photos', fn: saveProject },
+    '-',
+    { label: 'History', fn: () => setTimeout(() => showHistory(b)) },
+    { label: 'Copy design as JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Design copied') },
+    { label: 'Paste design', fn: pasteRecipe },
+    '-',
+    { label: 'Settings', fn: () => setPanel('settings') },
+  ]);
+  const m = $('slateMenu'), r = b.getBoundingClientRect(); m.style.left = r.left + 'px';
 };
 const dl = load('slate:dl', { fmt: 'jpg', all: false, scale: 1 });
 const FORMATS = [['jpg', 'JPG', 'Share anywhere'], ['png', 'PNG', 'Sharp edges, bigger file'], ['webp', 'WebP', 'Smallest file for your site'], ['pdf', 'PDF', 'Print, one page per size'], ['video', 'Video', 'The motion loop as MP4 or WebM']];
 function downloadPanel(m) {
-  const box = el('<div class="dlp"><div class="dlh">Download</div></div>'), ids = () => dl.all ? R.sizes : [size];
   const fmts = FORMATS.filter(([k]) => k !== 'video' || R.motion.kind !== 'none');
   if (!fmts.some(f => f[0] === dl.fmt)) dl.fmt = 'jpg';
-  const list = el('<div class="dlf" role="radiogroup" aria-label="File type"></div>');
-  for (const [k, name, use] of fmts) {
-    const b = el(`<button role="radio" aria-checked="${dl.fmt === k}" class="${dl.fmt === k ? 'on' : ''}"><b>${name}</b><span>${use}</span>${k === 'jpg' ? '<em>Suggested</em>' : ''}</button>`);
-    b.onclick = e => { e.stopPropagation(); dl.fmt = k; store('slate:dl', dl); redraw(); }; list.append(b);
+  const multi = R.sizes.length > 1 && dl.fmt !== 'video'; if (!multi) dl.all = false;
+  const ids = () => dl.all ? R.sizes : [activeSize().id];
+  const box = el('<div class="dlp"><div class="dlh">Export</div></div>');
+  const row = (label, ctl) => { const f = el(`<div class="dlr"><span>${label}</span></div>`); f.append(ctl); box.append(f); };
+  const keep = fn => { fn(); store('slate:dl', dl); redraw(); };
+  const ss = el('<select class="txt" aria-label="Size"></select>');
+  for (const id of R.sizes) { const z = sizeOf(id, R.customSize); ss.append(new Option(`${z.name}, ${z.w} × ${z.h}`, id)); }
+  if (multi) ss.append(new Option(`All ${R.sizes.length} sizes`, 'all'));
+  ss.value = dl.all ? 'all' : activeSize().id;
+  ss.onchange = () => keep(() => { dl.all = ss.value === 'all'; if (!dl.all) { size = ss.value; refresh(true); } });
+  row('Size', ss);
+  const fs = el('<select class="txt" aria-label="File type"></select>');
+  for (const [k, name] of fmts) fs.append(new Option(name, k)); fs.value = dl.fmt;
+  fs.onchange = () => keep(() => { dl.fmt = fs.value; });
+  row('File', fs);
+  if (['jpg', 'png', 'webp'].includes(dl.fmt)) {
+    const sg = el('<div class="seg"></div>');
+    for (const v of [1, 2]) { const b = el(`<button class="${dl.scale === v ? 'on' : ''}">${v}x</button>`); b.onclick = e => { e.stopPropagation(); keep(() => { dl.scale = v; }); }; sg.append(b); }
+    row('Scale', sg);
   }
-  box.append(list);
-  const seg = (label, opts, key) => { const f = el(`<div class="dls"><span>${label}</span><div class="seg"></div></div>`); for (const [v, l] of opts) { const b = el(`<button class="${String(dl[key]) === String(v) ? 'on' : ''}">${l}</button>`); b.onclick = e => { e.stopPropagation(); dl[key] = v; store('slate:dl', dl); redraw(); }; f.lastChild.append(b); } box.append(f); };
-  if (R.sizes.length > 1 && dl.fmt !== 'video') seg('Sizes', [[false, 'This size'], [true, `All ${R.sizes.length}`]], 'all');
-  if (['jpg', 'png', 'webp'].includes(dl.fmt)) seg('Scale', [[1, '1x'], [2, '2x']], 'scale');
-  const s = activeSize(), n = dl.fmt === 'video' ? 1 : ids().length, k = dl.fmt === 'pdf' || dl.fmt === 'video' ? 1 : dl.scale;
-  box.append(el(`<p class="dln">${n > 1 ? `${n} files in one ZIP` : `${Math.round(s.w * k)} × ${Math.round(s.h * k)} px`}</p>`));
+  const z = activeSize(), n = dl.fmt === 'video' ? 1 : ids().length, k = dl.fmt === 'pdf' || dl.fmt === 'video' ? 1 : dl.scale;
   const go = el('<button class="pill pri dlb">Download</button>');
   go.onclick = async () => {
     closeMenus(); const list = ids().map(id => sizeOf(id, R.customSize));
@@ -1408,23 +1434,19 @@ function downloadPanel(m) {
     if (list.length > 1) return downloadZip([dl.fmt], list, dl.scale);
     save(await blobOf(dl.fmt, dl.scale, list[0]), fileName(dl.fmt, list[0]));
   };
-  box.append(go); m.append(box, el('<hr>'));
-  function redraw() { if (m === drawer) return refresh(true); const keep = m.style.left; m.innerHTML = ''; downloadPanel(m); for (const it of saveItems()) addItem(m, it); m.style.left = keep; }
+  box.append(go, el(`<p class="dln">${n > 1 ? `${n} files in one ZIP` : `${Math.round(z.w * k)} × ${Math.round(z.h * k)} px`}</p>`));
+  m.append(box, el('<hr>'));
+  function redraw() { const left = m.style.left; m.innerHTML = ''; downloadPanel(m); for (const it of exportItems()) addItem(m, it); m.style.left = left; }
 }
 function addItem(m, it) { if (it === '-') { m.append(el('<hr>')); return; } const b = el(`<button class="${it.on ? 'on' : ''}"><span>${esc(it.label)}</span>${it.small ? `<small>${esc(it.small)}</small>` : ''}</button>`); b.onclick = () => { closeMenus(); it.fn(); }; m.append(b); }
-const saveItems = () => [
-  { label: siteDir ? 'Save into ' + siteDir.name : 'Save into my site', small: siteDir ? 'public/images' : 'pick folder once', fn: saveToSite },
-  { label: 'Download everything', small: 'ZIP of all sizes, JPG and WebP', fn: () => downloadZip() },
-  '-',
-  { label: 'Copy front matter', small: 'ogImage', fn: () => copy(frontMatter(), 'Front matter copied') },
-  ...(R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile') ? [{ label: 'Copy picture code', small: 'header for phones and desktop', fn: () => copy(picture(), 'Picture code copied') }] : []),
-  { label: 'Copy link to this cover', fn: () => copy(shareLink(), 'Link copied') },
-  { label: 'Save project file', small: 'With photos, opens anywhere', fn: saveProject },
-  { label: 'Open project file', fn: openProject },
-  { label: 'Copy recipe', small: 'JSON', fn: () => copy(JSON.stringify({ ...R, photos: [] }, null, 1), 'Recipe copied') },
-  { label: 'Paste recipe', fn: pasteRecipe },
+const exportItems = () => [
+  ...(R.sizes.length > 1 ? [{ label: 'All sizes as ZIP', small: 'JPG and WebP', fn: () => downloadZip() }] : []),
+  { label: siteDir ? 'Save into ' + siteDir.name : 'Save to my site', small: siteDir ? 'public/images' : '', fn: saveToSite },
+  { label: 'Copy link', fn: () => copy(shareLink(), 'Link copied') },
+  { label: 'Copy post front matter', fn: () => copy(frontMatter(), 'Front matter copied') },
+  ...(R.sizes.includes('blog-header') && R.sizes.includes('blog-mobile') ? [{ label: 'Copy picture code', fn: () => copy(picture(), 'Picture code copied') }] : []),
 ];
-$('saveBtn').onclick = () => setPanel('save');
+$('saveBtn').onclick = e => { if (!$('saveMenu').hidden) return closeMenus(); menu('saveMenu', e.currentTarget, exportItems(), m => downloadPanel(m)); };
 
 /* ---------- saving ---------- */
 const slug = () => R.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover';

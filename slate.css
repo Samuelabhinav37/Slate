@@ -369,3 +369,16 @@ body.zen .stage{padding-bottom:0}
 .st-heart.on{background:#fff;color:#e0245e}
 .st-all{position:absolute;top:8px;left:8px;padding:5px 8px;border-radius:7px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;opacity:0;transition:opacity .15s}
 .st-grid .card:hover .st-all,.st-all:focus{opacity:1}
+
+/* top bar: Slate menu and the Export box */
+.hide{display:none!important}
+.top .name{display:flex;align-items:center;gap:4px;height:32px;padding:0 8px;margin-left:-8px;border:0;border-radius:8px;background:none;color:var(--tx);font-weight:600}
+.top .name:hover{background:rgba(255,255,255,.06)}
+.top .name svg{color:var(--dim)}
+.dlp{padding:12px 10px 4px;width:320px}
+.dlh{font-weight:500;font-size:14px;margin:0 0 16px}
+.dlr{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:12px;margin-bottom:12px;color:var(--dim)}
+.dlr select{width:100%;height:32px;border-radius:8px;border:1px solid var(--ln2);background:var(--pn2);color:var(--tx);padding:0 8px}
+.dlr .seg{width:100%}.dlr .seg button{flex:1}
+.dln{margin:8px 0 8px;color:var(--faint);font-size:12px;text-align:center}
+.menu .dlb{width:100%;justify-content:center;height:36px;margin-top:4px}
