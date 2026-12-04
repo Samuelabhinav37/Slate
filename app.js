@@ -739,8 +739,9 @@ const PANELS = {
     q.lastChild.onclick = go; qi.onkeydown = e => { if (e.key === 'Enter') go(); };
     box.append(q, res);
     box.append(el('<p class="note">Only open licences are shown. The credit goes into the front matter</p>'));
-    const P = selPhoto();
-    if (!P) { if (R.photos.length) box.append(el('<p class="note" style="margin-top:14px">Click a photo to change its effect</p>')); return; }
+    const P = selPhoto() || (R.photos.length === 1 ? R.photos[0] : null);
+    if (!P) { if (R.photos.length) box.append(el('<p class="note" style="margin-top:16px">Click a photo to adjust it</p>')); return; }
+    h4(box, R.photos.length > 1 ? 'Adjust photo ' + (R.photos.indexOf(P) + 1) : 'Adjust photo'); adjustFields(box, 'photos.' + R.photos.indexOf(P));
     h4(box, 'Effect');
     const g = el('<div class="grid three"></div>'), i = R.photos.indexOf(P);
     for (const t of TREATMENTS) {
@@ -778,7 +779,9 @@ const PANELS = {
     textFields(box, refs.drawer);
   },
   effects(box) {
-    head(box, 'Effects', 'Applies to the whole cover');
+    head(box, 'Effects');
+    h4(box, 'Light'); adjustFields(box, 'finish');
+    h4(box, 'Effect');
     const g = el('<div class="grid three"></div>');
     for (const t of ['none', ...FX]) {
       const mk = () => ({ ...R, finish: { ...R.finish, fx: t, fxAmount: R.finish.fx === 'none' ? .35 : R.finish.fxAmount, grain: 0, paper: 0 } });
@@ -867,6 +870,10 @@ const PANELS = {
   },
 };
 function use(r, label) { commit(label); const keepPhotos = R.photos; R = normalize(clone(r)); R.photos = keepPhotos; refresh(true); }
+// brightness, contrast and saturation, shared by the whole cover and each photo; double-click a slider to reset
+function adjustFields(box, base, arr = refs.drawer) {
+  for (const [k, l] of [['bright', 'Brightness'], ['contrast', 'Contrast'], ['sat', 'Saturation']]) field(box, l, base + '.' + k, -1, 1, .01, v => (v > 0 ? '+' : '') + pct(v), arr);
+}
 function textFields(box, arr) {
   field(box, 'Size', 'text.size', 0, 1, .01, undefined, arr); field(box, 'Letter spacing', 'text.tracking', -.3, 1, .01, pct, arr);
   field(box, 'Line height', 'text.leading', 0, 1, .01, undefined, arr); field(box, 'Width', 'text.width', 0, 1, .01, undefined, arr);

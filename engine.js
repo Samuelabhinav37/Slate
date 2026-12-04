@@ -688,6 +688,13 @@ export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false 
     const out = treated(snap, { id: 'fx', treat: F.fx, amount: F.fxAmount, contrast: 0, bright: 0, invert: 0, nocache: true }, ft, cvs.width, cvs.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
+  // whole-cover adjustments, like the light sliders in VSCO: run after every effect so they move the final picture
+  if (F.bright || F.contrast || F.sat) {
+    const cvs = ctx.canvas, snap = new OffscreenCanvas(cvs.width, cvs.height); snap.getContext('2d').drawImage(cvs, 0, 0);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'copy';
+    ctx.filter = `brightness(${1 + F.bright * .5}) contrast(${1 + F.contrast * .6}) saturate(${1 + F.sat})`;
+    ctx.drawImage(snap, 0, 0); ctx.restore();
+  }
   if (!thumb && !fast && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
     let blot = 0;
@@ -715,6 +722,6 @@ export function defaultRecipe(title, cat) {
     photos: [],
     symbol: { on: true, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
     text: { on: false, source: 'title', custom: '', font: 'Cormorant', w: 600, kicker: false, kfont: 'Inter', fit: true, scrim: 'auto', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
-    finish: { grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
+    finish: { bright: 0, contrast: 0, sat: 0, grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
   };
 }
