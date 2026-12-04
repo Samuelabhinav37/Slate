@@ -11,7 +11,7 @@ export const FIELD_NOTES = [
   FN('halftone', 'Halftone', 'halftone', .04, 'news', ['print', 'light', 'calm']),
   FN('glitch', 'Glitch', 'glitch', .45, 'monoB', ['dark', 'technical', 'bold']),
   FN('pixel', 'Pixel noise', 'pixel', .08, 'graphite', ['dark', 'retro', 'technical']),
-  FN('blueprint', 'Blueprint', 'blueprint', .5, 'drafting', ['blue', 'technical', 'calm']),
+  FN('blueprint', 'Drafting', 'blueprint', .5, 'drafting', ['blue', 'technical', 'calm']),
   FN('xerox', 'Paper / xerox', 'screen', .5, 'news', ['paper', 'print', 'light', 'gritty']),
   FN('film', 'Film streaks', 'film', .5, 'monoB', ['dark', 'retro', 'calm']),
 ];

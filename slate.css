@@ -382,3 +382,28 @@ body.zen .stage{padding-bottom:0}
 .dlr .seg{width:100%}.dlr .seg button{flex:1}
 .dln{margin:8px 0 8px;color:var(--faint);font-size:12px;text-align:center}
 .menu .dlb{width:100%;justify-content:center;height:36px;margin-top:4px}
+
+/* panel rhythm: 24 at the edges, 32 between sections, 12 under a label */
+.drawer{padding:24px 24px 40px}
+.drawer h3{font-size:16px;font-weight:500;letter-spacing:0;margin:0}
+.drawer .lhead{height:32px;margin-bottom:24px}
+.drawer .lhead span{display:flex;gap:4px}
+.btn.q{border-color:transparent;background:none;color:var(--dim)}.btn.q:hover{color:var(--tx);background:rgba(255,255,255,.06)}.btn.q:disabled{opacity:.4}
+.drawer > h3:first-child{margin-bottom:24px}
+.drawer h4{margin:32px 0 12px;font-weight:500;color:var(--dim);align-items:center}
+.drawer h4 .hsel,.drawer h4 select{height:28px;border:0;border-radius:6px;background:none;color:var(--dim);font:inherit;padding:0 4px;cursor:pointer}
+.drawer h4 .hsel:hover{background:rgba(255,255,255,.06);color:var(--tx)}
+.drawer .field{margin-top:16px}
+.drawer .field.cur{margin:0;padding:16px;border-radius:12px;background:var(--pn2)}
+.drawer .field.cur b{font-weight:500;color:var(--tx)}
+.drawer .tg{margin-top:0;height:44px;border-bottom:1px solid var(--ln)}
+.drawer .seg.tabs{margin:0 0 8px}
+.drawer .grid{gap:16px 12px}
+.drawer .field .sel{width:100%;height:32px}
+.hint > span:not(.zoomc):not(.dim){display:none}
+.drawer .grp{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--dim);font-weight:500;margin:32px 0 12px}
+.drawer .lhead{padding-right:36px}
+.adds{grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 24px}
+.adds .add{display:grid;place-items:center;align-content:center;gap:4px;height:64px;padding:0;font-size:12px!important;font-weight:400!important;color:var(--dim);border:1px solid var(--ln)}
+.adds .add b{color:var(--tx);line-height:1}
+.adds .h b{font-size:20px;font-weight:700}.adds .s b{font-size:15px;font-weight:600}.adds .b b{font-size:12px;font-weight:400}

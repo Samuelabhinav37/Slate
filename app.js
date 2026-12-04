@@ -201,10 +201,10 @@ function togglec(box, label, path, refsArr = refs.drawer) {
   refsArr.push(() => b.classList.toggle('on', !!get(R, path)));
   box.append(f); return f;
 }
-function selectc(box, label, path, opts, refsArr = refs.drawer) {
+function selectc(box, label, path, opts, refsArr = refs.drawer, full) {
   const f = el(`<div class="field"><div class="lb"><span>${label}</span></div><select class="sel"></select></div>`), s = f.lastChild;
   for (const [v, l] of opts) s.append(new Option(l, v));
-  s.onchange = () => { commit('Changed ' + label.toLowerCase()); set(R, path, s.value); refresh(); };
+  s.onchange = () => { commit('Changed ' + (label || path.split('.').pop()).toLowerCase()); set(R, path, s.value); if (full) rebuild = true; refresh(full); };
   refsArr.push(() => { s.value = get(R, path); });
   box.append(f); return f;
 }
@@ -389,15 +389,15 @@ function toggleFav() {
 const drawer = $('drawer');
 // four layers: Base, Subject, Text, Finish. Older panel names land on the right layer and tab
 const LAYERS = {
-  base: ['Background', 'What fills the frame', [['styles', 'Style'], ['colours', 'Colour'], ['layout', 'Paper']]],
-  subject: ['Subject', 'What the post is about', [['photos', 'Photo'], ['elements', 'Symbol and stickers']]],
-  finish: ['Finish', 'Small things that make it feel made', [['effects', 'Effects'], ['details', 'Details']]],
+  base: ['Style', '', [['styles', 'Lines'], ['colours', 'Colour'], ['layout', 'Paper']]],
+  subject: ['Photos', '', [['photos', 'Photos'], ['elements', 'Icons']]],
+  finish: ['Effects', '', [['effects', 'Effects'], ['details', 'Details']]],
 };
-const WHERE = { ideas: ['foryou'], looks: ['foryou'], make: ['save'], base: ['base'], subject: ['subject'], text: ['text'], finish: ['finish'], styles: ['base', 'styles'], colours: ['base', 'colours'], layout: ['base', 'layout'], photos: ['subject', 'photos'], elements: ['subject', 'elements'], effects: ['finish', 'effects'], details: ['finish', 'details'] };
+const WHERE = { ideas: ['foryou'], looks: ['foryou'], make: ['sizes'], base: ['base'], subject: ['subject'], text: ['text'], finish: ['finish'], styles: ['base', 'styles'], colours: ['base', 'colours'], layout: ['base', 'layout'], photos: ['subject', 'photos'], elements: ['subject', 'elements'], effects: ['finish', 'effects'], details: ['finish', 'details'] };
 const tabs = load('slate:tabs', { base: 'styles', subject: 'photos', finish: 'effects' });
 // what Edit shows: a layer opened by hand (while the selection stays the same), else the selected thing, else the list of everything
 function editView() {
-  if (editSub && editSub.sel === sel) return editSub.p;
+  if (editSub && (editSub.rail || editSub.sel === sel)) return editSub.p;   // a panel picked on the rail stays put while you click around the cover
   if (sel === 'art') return 'base';
   if (sel === 'text') return 'text';
   if (sel === 'symbol' || sel.startsWith('sticker:')) { tabs.subject = 'elements'; return 'subject'; }
@@ -406,16 +406,19 @@ function editView() {
   return 'list';
 }
 const inPanel = p => { const [to, tab] = WHERE[p] || [p]; return panel === 'edit' && editView() === to && (!tab || tabs[to] === tab); };
+const RAIL = { styles: 'base', colours: 'base', layout: 'base', photos: 'subject', elements: 'subject', effects: 'finish', details: 'finish', make: 'sizes', save: 'sizes', ideas: 'foryou', looks: 'foryou' };
+let railP = 'foryou';
 function setPanel(p) {
+  railP = RAIL[p] || p;
   if (document.body.classList.contains('nodrawer')) closeDrawer(false);
   let [to, tab] = WHERE[p] || [p]; if (tab) { tabs[to] = tab; store('slate:tabs', tabs); }
-  if (LAYERS[to] || to === 'text') { editSub = { p: to, sel }; to = 'edit'; }
+  if (LAYERS[to] || to === 'text') { editSub = { p: to, sel, rail: railP === to }; to = 'edit'; }
   if (to !== panel) lookOrder = null;
-  panel = to; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === to)); refresh(true);
+  panel = to; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === railP)); refresh(true);
 }
 // clicking the open panel's icon again closes the panel, like Figma and VS Code
 function closeDrawer(on) { document.body.classList.toggle('nodrawer', on); store('slate:nodrawer', on); }
-$('rail').onclick = e => { const b = e.target.closest('button[data-p]'); if (!b) return; if (b.dataset.p === panel && !document.body.classList.contains('nodrawer')) closeDrawer(true); else setPanel(b.dataset.p); };
+$('rail').onclick = e => { const b = e.target.closest('button[data-p]'); if (!b) return; if (b.dataset.p === railP && !document.body.classList.contains('nodrawer')) closeDrawer(true); else setPanel(b.dataset.p); };
 $('dclose').onclick = () => closeDrawer(true);
 if (load('slate:nodrawer', false)) document.body.classList.add('nodrawer');
 
@@ -425,8 +428,8 @@ function buildDrawer() {
   drawer.scrollTop = keep;
 }
 let nested = false;
-const head = (box, t, sub) => { if (nested) return; box.append(el(`<h3>${t}</h3>`)); if (sub) box.append(el(`<p class="sub">${sub}</p>`)); };
-const layerHead = (box, name, sub, id) => { const h = el(`<div class="lhead"><h3>${name}</h3><button class="btn sm" title="Shuffle this layer, keep the rest">Shuffle</button></div>`); h.lastChild.onclick = () => shuffleLayer(id); box.append(h); if (sub) box.append(el(`<p class="sub">${sub}</p>`)); };
+const head = (box, t, sub) => { if (nested) return; box.append(el(`<h3>${t}</h3>`)); };
+const layerHead = (box, name, sub, id) => { const h = el(`<div class="lhead"><h3>${name}</h3><button class="btn sm q" title="Shuffle this part, keep the rest">Shuffle</button></div>`); h.lastChild.onclick = () => shuffleLayer(id); box.append(h); };
 function layerPanel(box, id) {
   const [name, sub, list] = LAYERS[id];
   layerHead(box, name, sub, id);
@@ -455,20 +458,18 @@ function itemPanel(box, it) {
   field(box, 'Opacity', ip('opacity')); field(box, 'Turn', ip('rotate'), -180, 180, 1, v => Math.round(v) + '°');
   if (it.type === 'text') fontBrowser(box);
 }
-let pairTab = Object.keys(PAIRS)[0], fontQ = '', fontCat = '', fontN = 40, more = null;
+let useTab = '', pairTab = Object.keys(PAIRS)[0], fontQ = '', fontCat = '', fontN = 40, more = null;
 const h4 = (box, t, s) => box.append(el(`<h4>${t}${s ? `<span>${s}</span>` : ''}</h4>`));
 
 const PANELS = {
   foryou(box) {
-    head(box, 'For you', 'Your title in looks picked for you');
-    const acts = el('<div class="row2"><button class="pill pri">Try styles</button><button class="btn">Hold to compare</button></div>'), cmp = acts.lastChild;
-    acts.firstChild.onclick = openFeed; cmp.disabled = !beforeLook; cmp.title = 'Or hold B';
+    const acts = el('<div class="lhead"><h3>Looks</h3><span><button class="btn sm q" title="Or hold B">Compare</button><button class="btn sm q">Try many</button></span></div>'), cmp = acts.querySelector('button');
+    acts.querySelectorAll('button')[1].onclick = openFeed; cmp.disabled = !beforeLook;
     cmp.onpointerdown = () => { if (beforeLook) { preview = beforeLook; draw(); } }; cmp.onpointerup = cmp.onpointerleave = () => { if (preview === beforeLook) { preview = null; draw(); } };
     box.append(acts);
     const L = lookOf(R);
     if (L && R.look.base) {
-      h4(box, L.name, 'Strength');
-      const f = el('<div class="field"><div class="lb"><span>Strength</span><span class="mono"></span></div><input type="range" min="0" max="2" step=".01" aria-label="Look strength"></div>'), i = f.querySelector('input'), o = f.querySelector('.mono');
+      const f = el('<div class="field cur"><div class="lb"><b>' + esc(L.name) + '</b><span class="mono"></span></div><input type="range" min="0" max="2" step=".01" aria-label="Look strength"></div>'), i = f.querySelector('input'), o = f.querySelector('.mono');
       const show = () => { i.value = R.look.k; o.textContent = pct(R.look.k) + '%'; }; show(); f.title = 'Double-click to reset';
       i.onpointerdown = i.onkeydown = () => { if (!i.dataset.c) { commit('Changed look strength'); i.dataset.c = 1; } }; i.onchange = () => delete i.dataset.c;
       i.oninput = () => { R.look.k = +i.value; setStrength(R, R.look.base, R.look.k); show(); refresh(); };
@@ -484,19 +485,19 @@ const PANELS = {
       box.append(g);
     }
     const list = more ? [more, ...moreLike(lookTags(more), LOOKS.filter(x => x !== more), lookTags)] : rankedLooks();
-    const hd = el(`<h4>${more ? 'More like ' + esc(more.name) : 'Looks for you'}<span>${more ? '<button class="linkb">Show all</button>' : 'Hover to preview'}</span></h4>`);
+    const hd = el(`<h4>${more ? 'More like ' + esc(more.name) : 'Looks for you'}${more ? '<span><button class="linkb">Show all</button></span>' : ''}</h4>`);
     hd.querySelector('button')?.addEventListener('click', () => { more = null; refresh(true); });
     box.append(hd);
     const g = el('<div class="grid"></div>');
     for (const Lk of list) { const b = card(() => lite(lookRecipe(Lk)), Lk.name, null, { onPick: () => applyLook(Lk), onMore: () => { more = Lk; drawer.scrollTop = 0; refresh(true); } }); refs.drawer.push(() => b.classList.toggle('on', R.look?.id === Lk.id)); g.append(b); }
     box.append(g);
-    if (looks.length || rolls.length) { h4(box, 'My looks', 'Saved with the heart'); nested = true; try { PANELS.looks(box); } finally { nested = false; } }
+    if (looks.length || rolls.length) { h4(box, 'Saved'); nested = true; try { PANELS.looks(box); } finally { nested = false; } }
     PANELS.ideas(box, true);
   },
   edit(box) {
     const v = editView();
     if (v !== 'list') {
-      const bk = el('<button class="back">‹ Whole cover</button>'); bk.onclick = () => { editSub = null; setSel([]); refresh(true); }; box.append(bk);
+      if (!editSub?.rail) { const bk = el('<button class="back">‹ Whole cover</button>'); bk.onclick = () => { editSub = null; setSel([]); refresh(true); }; box.append(bk); }
       if (v === 'item') return itemPanel(box, selItem());
       return LAYERS[v] ? layerPanel(box, v) : PANELS[v](box);
     }
@@ -526,19 +527,15 @@ const PANELS = {
     const list = el('<div class="mlist"></div>'); for (const it of exportItems()) addItem(list, it); box.append(list);
   },
   make(box) {
-    head(box, 'What are you making?', 'Pick one or more. Every size is drawn from this one design');
+    head(box, 'Sizes');
     const setSizes = (list, label) => { commit(label); const order = [...Object.keys(SIZES), 'custom']; R.sizes = list.length ? list.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : [DEFAULT_SIZE]; refresh(true); };
-    const chips = el('<div class="chips"></div>');
+    const uh = el('<h4>For<select class="hsel" aria-label="What the sizes are for"></select></h4>'), us = uh.lastChild;
+    for (const u of USES) us.append(new Option(u.name, u.id));
+    useTab = USES.some(u => u.id === useTab) ? useTab : (USES.find(u => u.sizes.some(([k]) => R.sizes.includes(u.id + '-' + k))) || USES[0]).id;
+    us.value = useTab; us.onchange = () => { useTab = us.value; refresh(true); };
+    box.append(uh);
     for (const u of USES) {
-      const ids = u.sizes.map(([k]) => u.id + '-' + k), on = ids.every(i => R.sizes.includes(i));
-      const b = el(`<button class="chip${on ? ' on' : ''}">${u.name}</button>`);
-      b.onclick = () => setSizes(on ? R.sizes.filter(i => !ids.includes(i)) : [...R.sizes, ...ids.filter(i => !R.sizes.includes(i))], (on ? 'Removed ' : 'Added ') + u.name.toLowerCase());
-      chips.append(b);
-    }
-    box.append(chips);
-    for (const u of USES) {
-      if (!u.sizes.some(([k]) => R.sizes.includes(u.id + '-' + k))) continue;
-      h4(box, u.name);
+      if (u.id !== useTab) continue;
       const g = el('<div class="sizes-g"></div>');
       for (const [k, name, w, h] of u.sizes) {
         const id = u.id + '-' + k, on = R.sizes.includes(id), sc = 34 / Math.max(w, h);
@@ -559,6 +556,7 @@ const PANELS = {
     box.append(c);
     if (R.sizes.length > 1) { const v = el(`<button class="btn">See all ${R.sizes.length} sizes</button>`); v.onclick = () => $('views').querySelector('[data-v="3"]').click(); box.append(v); }
   },
+  sizes(box) { PANELS.make(box); },
   elements(box) {
     head(box, 'Elements', 'Stickers, stars and small details');
     h4(box, 'Stickers', 'Click to add');
@@ -671,8 +669,8 @@ const PANELS = {
     const more = el('<button class="btn">More ideas</button>'); more.onclick = () => { shift += 6; suggest(); refresh(true); }; box.append(more);
   },
   styles(box) {
-    head(box, 'Styles', 'Hover to preview, click to use');
-    segc(box, 'Side', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']], refs.drawer, () => placeSymbol(R));
+    head(box, 'Lines');
+    const sd = selectc(box, 'Lines sit on the', 'art.side', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']]); sd.lastChild.addEventListener('change', () => { placeSymbol(R); refresh(); });
     for (const [g, list] of Object.entries(STYLE_GROUPS)) {
       box.append(el(`<div class="grp">${g === 'New' ? 'New, try them' : g}</div>`));
       const grid = el('<div class="grid three"></div>');
@@ -725,7 +723,7 @@ const PANELS = {
       });
       box.append(list);
     }
-    h4(box, 'Free photos', 'Wikimedia Commons, open licences');
+    h4(box, 'Free photos');
     const q = el('<div class="row2"><input class="txt" placeholder="For example aurora, nebula, forest" aria-label="Search photos"><button class="btn">Search</button></div>'), qi = q.firstChild, res = el('<div class="grid three"></div>');
     const go = async () => {
       res.innerHTML = '<p class="note">Searching</p>';
@@ -743,7 +741,7 @@ const PANELS = {
     box.append(el('<p class="note">Only open licences are shown. The credit goes into the front matter</p>'));
     const P = selPhoto();
     if (!P) { if (R.photos.length) box.append(el('<p class="note" style="margin-top:14px">Click a photo to change its effect</p>')); return; }
-    h4(box, 'Effect', 'Hover to preview');
+    h4(box, 'Effect');
     const g = el('<div class="grid three"></div>'), i = R.photos.indexOf(P);
     for (const t of TREATMENTS) {
       const mk = () => { const r = lite(R); r.photos = clone(R.photos); r.photos[i].treat = t; return r; };
@@ -753,17 +751,16 @@ const PANELS = {
     box.append(g);
   },
   text(box) {
-    layerHead(box, 'Text', 'Type pairs picked by hand, or any Google font', 'text');
-    const add = el('<div class="adds"><button class="add h">Add a heading</button><button class="add s">Add a subheading</button><button class="add b">Add body text</button></div>');
+    layerHead(box, 'Text', '', 'text');
+    const add = el('<div class="adds"><button class="add h"><b>Aa</b>Heading</button><button class="add s"><b>Aa</b>Subheading</button><button class="add b"><b>Aa</b>Body</button></div>');
     [...add.children].forEach((b, i) => b.onclick = () => addLayer(['heading', 'subheading', 'body'][i])); box.append(add);
-    togglec(box, 'Show title', 'text.on');
-    if (R.text.on) togglec(box, 'Small line above', 'text.kicker');
-    segc(box, 'Says', 'text.source', [['title', 'Title'], ['category', 'Category'], ['series', 'Series'], ['custom', 'Own']], refs.drawer, () => rebuild = true);
+    togglec(box, 'Title', 'text.on');
+    if (R.text.on) togglec(box, 'Label above the title', 'text.kicker');
+    selectc(box, 'Title shows', 'text.source', [['title', 'Post title'], ['category', 'Category'], ['series', 'Series'], ['custom', 'My own words']], refs.drawer, true);
     if (R.text.source === 'custom') { const f = el('<div class="field"><input class="txt" placeholder="Your words"></div>'), i = f.firstChild; i.value = R.text.custom; i.onfocus = () => commit('Changed text'); i.oninput = () => { R.text.custom = i.value; refresh(); }; box.append(f); }
-    h4(box, 'Type pairs', 'Your title in each');
-    const pc = el('<div class="chips"></div>');
-    for (const c of Object.keys(PAIRS)) { const b = el(`<button class="chip${c === pairTab ? ' on' : ''}">${c}</button>`); b.onclick = () => { pairTab = c; refresh(true); }; pc.append(b); }
-    box.append(pc);
+    const ph = el('<h4>Font pairs<select class="hsel" aria-label="Font pair group"></select></h4>'), pc = ph.lastChild;
+    for (const c of Object.keys(PAIRS)) pc.append(new Option(c, c)); pc.value = pairTab; pc.onchange = () => { pairTab = pc.value; refresh(true); };
+    box.append(ph);
     const pg = el('<div class="grid"></div>');
     for (const p of PAIRS[pairTab]) {
       const [f, w, k] = p, b = card(() => ({ ...lite(R), text: { ...R.text, font: f, w, kfont: k, kicker: R.text.kicker || !!R.cat } }), f, '+ ' + k, { onPick: () => applyPair(p) });
@@ -790,7 +787,7 @@ const PANELS = {
     }
     box.append(g);
     if (R.finish.fx !== 'none') { field(box, 'Strength', 'finish.fxAmount'); field(box, 'Mix', 'finish.fxMix'); segc(box, 'Colour', 'finish.fxColor', [['theme', 'Theme'], ['mono', 'Black & white']]); }
-    h4(box, 'Light and glass', glAvailable() ? 'Drawn on the graphics card' : 'Needs WebGL2');
+    h4(box, 'Light and glass', glAvailable() ? '' : 'Needs WebGL2');
     const gg = el('<div class="grid three"></div>');
     for (const [k, name] of Object.entries(GL_FX)) {
       const b = card(() => ({ ...lite(R), gl: { ...R.gl, fx: k } }), name, null, { w: 200, onPick: () => { commit('Changed light effect'); R.gl.fx = k; refresh(true); } });
@@ -798,8 +795,8 @@ const PANELS = {
     }
     box.append(gg);
     if (R.gl.fx !== 'none') field(box, 'Strength', 'gl.amount');
-    h4(box, 'Motion', 'A short loop for video posts');
-    segc(box, '', 'motion.kind', [['none', 'None'], ['drift', 'Drift'], ['zoom', 'Zoom'], ['turn', 'Turn'], ['twinkle', 'Twinkle'], ['pulse', 'Pulse']], refs.drawer, () => rebuild = true);
+    h4(box, 'Motion');
+    selectc(box, 'Movement', 'motion.kind', [['none', 'None'], ['drift', 'Drift'], ['zoom', 'Zoom'], ['turn', 'Turn'], ['twinkle', 'Twinkle'], ['pulse', 'Pulse']], refs.drawer, true);
     if (R.motion.kind !== 'none') {
       field(box, 'Speed', 'motion.speed');
       segc(box, 'Length', 'motion.secs', [['4', '4 s'], ['6', '6 s'], ['10', '10 s']]);
