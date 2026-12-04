@@ -407,3 +407,9 @@ body.zen .stage{padding-bottom:0}
 .adds .add{display:grid;place-items:center;align-content:center;gap:4px;height:64px;padding:0;font-size:12px!important;font-weight:400!important;color:var(--dim);border:1px solid var(--ln)}
 .adds .add b{color:var(--tx);line-height:1}
 .adds .h b{font-size:20px;font-weight:700}.adds .s b{font-size:15px;font-weight:600}.adds .b b{font-size:12px;font-weight:400}
+
+/* text bar */
+.ctx .fontb{min-width:140px;justify-content:space-between;color:var(--tx)}
+.ctx .step{display:flex;align-items:center;height:32px;border:1px solid var(--ln2);border-radius:8px;margin:0 2px}
+.ctx .step button{width:28px;padding:0;justify-content:center;height:30px}
+.ctx .step input{width:36px;height:30px;border:0;background:none;color:var(--tx);text-align:center;font:12.5px UIMono,monospace;font-variant-numeric:tabular-nums}

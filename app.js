@@ -1083,11 +1083,23 @@ function buildCtx() {
     div(); btn('Centre', () => { commit('Centred symbol'); R.symbol.x = .5; R.symbol.y = .5; refresh(); });
     btn('Remove', () => { commit('Removed symbol'); R.symbol.on = false; sel = 'none'; refresh(true); });
   } else if (sel === 'text') {
-    title('Text');
-    btn(R.text.font + ' ▾', () => setPanel('text'));
-    pop('Size', b => textFields(b, refs.pop));
-    pop('Align', alignPop);
-    div(); btn('Centre', () => { commit('Centred text'); R.text.x = .5; R.text.y = .5; R.text.align = 'center'; refresh(); });
+    // one row like Canva and Adobe Express: font, size stepper, colour, align, then spacing and effects in small popovers
+    btn(R.text.font + ' ▾', () => setPanel('text')).classList.add('fontb');
+    const px = v => Math.round(24 + (110 - 24) * v), st = el('<span class="step"><button aria-label="Smaller">−</button><input aria-label="Text size" inputmode="numeric"><button aria-label="Bigger">+</button></span>'), [dn, inp, up] = st.children;
+    const setPx = n => { n = Math.max(24, Math.min(110, n)); commit('Changed text size'); R.text.size = (n - 24) / 86; refresh(); };
+    dn.onclick = () => setPx(px(R.text.size) - 2); up.onclick = () => setPx(px(R.text.size) + 2);
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { setPx(+inp.value || px(R.text.size)); inp.blur(); } };
+    inp.onchange = () => setPx(+inp.value || px(R.text.size));
+    refs.ctx.push(() => { if (document.activeElement !== inp) inp.value = px(R.text.size); }); c.append(st);
+    div();
+    const COL = ['ink', 'acc', 'line'], cb = btn('', () => { commit('Changed text colour'); R.text.color = COL[(COL.indexOf(R.text.color) + 1) % 3]; refresh(); }, '<span class="dot"></span>');
+    cb.title = 'Colour'; cb.setAttribute('aria-label', 'Text colour'); refs.ctx.push(() => cb.firstChild.style.background = themeOf(R)[R.text.color] || themeOf(R).ink);
+    const AL = ['left', 'center', 'right'], AI = { left: 'M4 6h16M4 12h10M4 18h13', center: 'M4 6h16M7 12h10M5 18h14', right: 'M4 6h16M10 12h10M7 18h13' };
+    const ab = btn('', () => { commit('Changed text align'); R.text.align = AL[(AL.indexOf(R.text.align) + 1) % 3]; refresh(true); }, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="${AI[R.text.align] || AI.left}"/></svg>`);
+    ab.title = 'Align'; ab.setAttribute('aria-label', 'Align text');
+    pop('Spacing', b => { field(b, 'Letter spacing', 'text.tracking', -.3, 1, .01, pct, refs.pop); field(b, 'Line height', 'text.leading', 0, 1, .01, v => (.95 + .45 * v).toFixed(2), refs.pop); field(b, 'Box width', 'text.width', 0, 1, .01, v => pct(v) + '%', refs.pop); });
+    pop('Effects', b => { selectc(b, 'Behind the text', 'text.scrim', [['auto', 'Shade when needed'], ['bar', 'Solid bar'], ['off', 'Nothing']], refs.pop); togglec(b, 'Capitals', 'text.upper', refs.pop); });
+    div(); pop('Position', alignPop);
     btn('Hide', () => { commit('Hid text'); R.text.on = false; sel = 'none'; refresh(true); });
   } else if (selItem()) {
     const it = selItem(), ip = k => `items.${R.items.indexOf(it)}.${k}`;
