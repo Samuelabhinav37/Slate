@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slate restructure mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:UI;src:url(../../fonts/inter-latin-wght-normal.woff2);font-weight:100 900}
+@font-face{font-family:UIMono;src:url(../../fonts/jetbrains-mono-latin.woff2)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;
+  /* graphite ramp */
+  --bg:#0e0e10;--rail:#0a0a0c;--pn:#141417;--pn2:#1b1b1f;--pn3:#232328;
+  --ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.11);
+  --t1:#f1f1f2;--t2:#a3a3ab;--t3:#6f6f78;
+  --acc:#f1f1f2;           /* the chrome's one accent is off white */
+  --sel:#7aa7ff;           /* selection on the canvas only */
+  --ease:cubic-bezier(.2,.7,.2,1)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--t1);font:13px/1.45 UI,system-ui,sans-serif;display:grid;grid-template-columns:72px 320px 1fr;grid-template-rows:56px 1fr;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--t1);outline-offset:2px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* top bar */
+header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 16px 0 0;border-bottom:1px solid var(--ln);background:var(--rail)}
+.logo{width:72px;height:56px;display:grid;place-items:center}
+.logo b{width:32px;height:32px;border-radius:8px;background:var(--t1);color:#0b0b0c;display:grid;place-items:center;font:400 15px 'Archivo Black'}
+.crumb{display:flex;align-items:center;gap:8px;font-weight:500}
+.crumb span{color:var(--t3)}
+.crumb input{background:none;border:0;border-radius:6px;padding:4px 8px;margin-left:-8px;color:var(--t2);width:220px}
+.crumb input:hover{background:var(--pn2)}
+.sp{flex:1}
+.ib{width:32px;height:32px;border:0;background:none;border-radius:8px;color:var(--t2);display:grid;place-items:center;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.ib:hover{background:var(--pn2);color:var(--t1)}
+.ib:disabled{opacity:.35}
+.btn{height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--ln2);background:var(--pn);font-weight:500;display:flex;align-items:center;gap:6px;transition:background-color .15s var(--ease)}
+.btn:hover{background:var(--pn2)}
+.btn.pri{background:var(--acc);color:#0b0b0c;border-color:var(--acc)}
+.btn.pri:hover{background:#fff}
+.btn svg{width:16px;height:16px}
+.wrap{position:relative}
+
+/* menus */
+.menu{position:absolute;top:40px;z-index:20;background:var(--pn);border:1px solid var(--ln2);border-radius:12px;padding:6px;min-width:220px;box-shadow:0 12px 32px rgba(0,0,0,.45);opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity .15s var(--ease),transform .15s var(--ease)}
+.menu.on{opacity:1;transform:none;pointer-events:auto}
+.menu.r{right:0}
+.mi{display:flex;align-items:center;gap:10px;width:100%;height:34px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--t1);text-align:left}
+.mi:hover{background:var(--pn2)}
+.mi svg{color:var(--t2);width:16px;height:16px}
+.mi kbd{margin-left:auto}
+.sep{height:1px;background:var(--ln);margin:6px 4px}
+kbd{font:11px UIMono,monospace;color:var(--t2);border:1px solid var(--ln2);border-bottom-width:2px;border-radius:5px;padding:1px 5px}
+
+/* export box */
+.export{width:340px;padding:16px}
+.export h3{margin:0 0 12px;font-size:14px;font-weight:500}
+.field{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:8px;margin-bottom:8px}
+.field label{color:var(--t2)}
+select,.inp{height:32px;border-radius:8px;border:1px solid var(--ln2);background:var(--pn2);padding:0 10px;width:100%}
+.seg{display:flex;background:var(--pn2);border:1px solid var(--ln2);border-radius:8px;padding:2px}
+.seg button{flex:1;height:26px;border:0;background:none;border-radius:6px;color:var(--t2)}
+.seg button.on{background:var(--pn3);color:var(--t1)}
+.export .btn.pri{width:100%;justify-content:center;margin-top:8px;height:36px}
+.export .meta{color:var(--t3);font-size:12px;margin-top:8px;text-align:center}
+.export .sep{margin:12px -4px 6px}
+
+/* rail */
+nav{background:var(--rail);border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px}
+.ri{width:60px;height:56px;border:0;background:none;border-radius:10px;color:var(--t2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.ri:hover{color:var(--t1)}
+.ri.on{background:var(--pn2);color:var(--t1)}
+nav .sp{flex:1}
+
+/* panel */
+aside{background:var(--pn);border-right:1px solid var(--ln);overflow:auto;padding:20px 16px 32px}
+.pane{display:none}.pane.on{display:block}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.ph h2{margin:0;font-size:16px;font-weight:500}
+.tabs{display:flex;gap:4px;margin-bottom:16px}
+.tab{height:28px;padding:0 12px;border-radius:8px;border:0;background:none;color:var(--t2)}
+.tab.on{background:var(--pn3);color:var(--t1)}
+h4{margin:24px 0 8px;font-size:12.5px;font-weight:500;color:var(--t2)}
+h4:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--ln2);background:none;color:var(--t2)}
+.chip.on{background:var(--pn3);color:var(--t1);border-color:transparent}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px}
+.tile{border:0;background:none;padding:0;text-align:left;color:var(--t2);font-size:12.5px}
+.tile .th{position:relative;aspect-ratio:1200/630;border-radius:8px;overflow:hidden;background:#222;outline:1px solid var(--ln);margin-bottom:6px;transition:outline-color .15s var(--ease)}
+.tile:hover .th{outline-color:var(--t3)}
+.tile.on .th{outline:2px solid var(--t1)}
+.tile.on{color:var(--t1)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th i{position:absolute;left:8%;top:52%;background:#f3f0e8;color:#0a0a0a;font:400 9px/1.1 'Archivo Black';padding:2px 4px;font-style:normal}
+.th.blue i{background:#f3f0e8}
+.cur{background:var(--pn2);border:1px solid var(--ln);border-radius:12px;padding:12px;margin-bottom:20px}
+.cur .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.cur .row b{font-weight:500}
+.cur .row span{color:var(--t3);font:12px UIMono,monospace}
+input[type=range]{width:100%;accent-color:var(--t1)}
+.ask{display:flex;gap:6px;margin-top:24px}
+.ask .inp{flex:1}
+.rows{border-top:1px solid var(--ln)}
+.lr{display:flex;align-items:center;justify-content:space-between;height:40px;border-bottom:1px solid var(--ln)}
+.lr span{color:var(--t2)}
+.toggle{width:32px;height:18px;border-radius:9px;background:var(--t1);position:relative;border:0}
+.toggle::after{content:'';position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#0b0b0c}
+.toggle.off{background:var(--pn3)}.toggle.off::after{right:auto;left:2px;background:var(--t3)}
+.addt{display:grid;gap:6px}
+.addt button{border:1px solid var(--ln);background:var(--pn2);border-radius:10px;text-align:left;padding:10px 12px}
+.addt .h1{font-size:20px;font-weight:600}.addt .h2{font-size:15px;font-weight:500}.addt .h3{font-size:13px;color:var(--t2)}
+.drop{border:1px dashed var(--ln2);border-radius:12px;height:96px;display:grid;place-items:center;color:var(--t2);text-align:center}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.strip img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;filter:grayscale(1)}
+.sizes{display:grid;gap:6px}
+.sz{display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;border:1px solid var(--ln);border-radius:10px;background:none;text-align:left}
+.sz.on{border-color:var(--t1)}
+.sz .shape{width:28px;display:grid;place-items:center}
+.sz .shape i{display:block;border:1.5px solid var(--t2);border-radius:2px}
+.sz b{font-weight:500;flex:1}
+.sz span{color:var(--t3);font:12px UIMono,monospace}
+.note{color:var(--t3);font-size:12px;margin-top:8px}
+
+/* canvas */
+main{position:relative;display:grid;place-items:center;background:radial-gradient(var(--ln) 1px,transparent 1px) 0 0/24px 24px}
+.stage{position:relative;width:min(70vw,880px)}
+.cover{position:relative;aspect-ratio:1200/630;border-radius:4px;overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,.5)}
+.cover img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.05) brightness(.62)}
+.cover .grain{position:absolute;inset:0;opacity:.18;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");mix-blend-mode:overlay}
+.cover .kick{position:absolute;left:6%;top:55%;font:600 11px UIMono,monospace;letter-spacing:.2em;color:#e9e6de}
+.cover .ttl{position:absolute;left:6%;top:60%;background:#f3f0e8;color:#0a0a0a;font:400 clamp(20px,4.4vw,52px)/1.05 'Archivo Black';padding:.08em .18em}
+.mark{position:absolute;right:0;bottom:-24px;font:11.5px UIMono,monospace;color:var(--t3)}
+.crop{position:absolute;width:12px;height:12px;border-color:var(--t3);border-style:solid;border-width:0}
+.crop.a{left:-18px;top:-18px;border-right-width:1px;border-bottom-width:1px}
+.crop.b{right:-18px;top:-18px;border-left-width:1px;border-bottom-width:1px}
+.crop.c{left:-18px;bottom:-18px;border-right-width:1px;border-top-width:1px}
+.crop.d{right:-18px;bottom:-18px;border-left-width:1px;border-top-width:1px}
+.dock{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:var(--pn);border:1px solid var(--ln2);border-radius:12px;padding:4px}
+.dock .z{min-width:48px;text-align:center;font:12px UIMono,monospace;color:var(--t2)}
+.dock .div{width:1px;height:20px;background:var(--ln2);margin:0 4px}
+
+/* settings dialog */
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:30}
+.dlg.on{display:grid}
+.dlg .box{width:640px;max-height:80vh;display:grid;grid-template-columns:180px 1fr;background:var(--pn);border:1px solid var(--ln2);border-radius:16px;overflow:hidden}
+.dlg .side{background:var(--pn2);padding:16px 8px;display:grid;align-content:start;gap:2px}
+.dlg .side button{height:32px;border:0;background:none;border-radius:8px;text-align:left;padding:0 10px;color:var(--t2)}
+.dlg .side button.on{background:var(--pn3);color:var(--t1)}
+.dlg .body{padding:20px 24px;overflow:auto}
+.dlg .body h2{margin:0 0 16px;font-size:16px;font-weight:500}
+.sw{display:flex;gap:8px;margin-bottom:12px}
+.sw i{width:32px;height:32px;border-radius:8px;border:1px solid var(--ln2)}
+
+.legend{position:fixed;right:16px;top:72px;width:260px;background:var(--pn);border:1px solid var(--ln2);border-radius:12px;padding:12px 14px;color:var(--t2);font-size:12px;z-index:5}
+.legend b{color:var(--t1);font-weight:500;display:block;margin-bottom:4px}
+.legend p{margin:0 0 6px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><b>S</b></div>
+  <div class="crumb wrap">
+    <button class="btn" data-menu="file" style="border:0;background:none;padding:0 4px">Slate <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <span>/</span><input value="Medieval Firewall" aria-label="Title">
+    <div class="menu" id="file" style="left:0">
+      <button class="mi"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New cover<kbd>N</kbd></button>
+      <button class="mi"><svg viewBox="0 0 24 24"><path d="M3 7v12h18V9h-9l-2-2z"/></svg>Open project</button>
+      <button class="mi"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h8V3"/></svg>Save project</button>
+      <div class="sep"></div>
+      <button class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</button>
+      <button class="mi" data-settings><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Settings</button>
+    </div>
+  </div>
+  <div class="sp"></div>
+  <button class="ib" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="ib" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <button class="btn" style="margin-left:8px">New</button>
+  <div class="wrap">
+    <button class="btn pri" data-menu="export">Export</button>
+    <div class="menu r export" id="export">
+      <h3>Export</h3>
+      <div class="field"><label>Size</label><select><option>Share image 1200 × 630</option><option>Desktop header 2400 × 1000</option><option>Mobile header 1080 × 1350</option><option>Post card 800 × 450</option></select></div>
+      <div class="field"><label>File</label><select><option>JPG</option><option>PNG</option><option>WebP</option><option>PDF</option></select></div>
+      <div class="field"><label>Scale</label><div class="seg"><button class="on">1x</button><button>2x</button></div></div>
+      <button class="btn pri">Download</button>
+      <div class="meta">About 180 KB</div>
+      <div class="sep"></div>
+      <button class="mi"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>All sizes as ZIP</button>
+      <button class="mi"><svg viewBox="0 0 24 24"><path d="M3 7v12h18V9h-9l-2-2z"/></svg>Save to my site</button>
+      <button class="mi"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>Copy link</button>
+      <button class="mi"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>Copy post front matter</button>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <button class="ri on" data-p="looks"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Looks</button>
+  <button class="ri" data-p="text"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Text</button>
+  <button class="ri" data-p="photos"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Photos</button>
+  <button class="ri" data-p="bg"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15 15 3M9 21 21 9"/></svg>Background</button>
+  <button class="ri" data-p="sizes"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="1.5"/><rect x="17" y="9" width="4" height="6" rx="1"/></svg>Sizes</button>
+  <div class="sp"></div>
+  <button class="ri" data-settings><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Settings</button>
+</nav>
+
+<aside>
+  <!-- LOOKS: was For you (3 grids) -->
+  <section class="pane on" id="looks">
+    <div class="ph"><h2>Looks</h2><button class="btn" title="Space">Shuffle</button></div>
+    <div class="cur">
+      <div class="row"><b>Film streaks</b><span>70%</span></div>
+      <input type="range" value="70" aria-label="Strength">
+    </div>
+    <div class="tabs"><button class="tab on">For you</button><button class="tab">All</button><button class="tab">Liked</button></div>
+    <div class="chips" style="margin-bottom:16px"><button class="chip on">Black and white</button><button class="chip">Dark</button><button class="chip">Warm</button><button class="chip">Bold</button><button class="chip">Calm</button><button class="chip">Retro</button></div>
+    <div class="grid" id="lookgrid"></div>
+    <div class="ask"><input class="inp" placeholder="Describe a look"><button class="btn">Ask AI</button></div>
+  </section>
+
+  <!-- TEXT: was Edit > Title -->
+  <section class="pane" id="text">
+    <div class="ph"><h2>Text</h2></div>
+    <div class="addt"><button class="h1">Add a heading</button><button class="h2">Add a subheading</button><button class="h3">Add body text</button></div>
+    <h4>On the cover</h4>
+    <div class="rows">
+      <div class="lr">Title<button class="toggle" aria-label="Title"></button></div>
+      <div class="lr">Label above the title<button class="toggle" aria-label="Label"></button></div>
+      <div class="lr"><span>Label shows</span><select style="width:140px"><option>Category</option><option>Series</option><option>My own words</option></select></div>
+    </div>
+    <h4>Fonts</h4>
+    <div class="chips" style="margin-bottom:12px"><button class="chip on">Editorial</button><button class="chip">Technical</button><button class="chip">Bold</button><button class="chip">Classic</button><button class="chip">Handwritten</button></div>
+    <div class="grid" id="fontgrid"></div>
+  </section>
+
+  <!-- PHOTOS: was Edit > Photos and icon + New cover search + Look from an image -->
+  <section class="pane" id="photos">
+    <div class="ph"><h2>Photos</h2></div>
+    <input class="inp" placeholder="Search open-licence photos" value="castle gatehouse">
+    <h4>Results</h4>
+    <div class="strip" id="strip"></div>
+    <h4>Your photos</h4>
+    <div class="drop">Drop a photo here<br>or click to upload</div>
+    <h4>On this cover</h4>
+    <div class="rows">
+      <div class="lr">Holstentor, Lübeck<button class="btn" style="height:28px">Cut out</button></div>
+      <div class="lr"><span>Credit</span><span style="max-width:170px;text-align:right;font-size:12px">Christian Wolf, CC BY-SA 3.0</span></div>
+    </div>
+    <h4>Icon</h4>
+    <input class="inp" placeholder="Search icons">
+  </section>
+
+  <!-- BACKGROUND: was Edit > Background + Finish + Quick colours/shapes -->
+  <section class="pane" id="bg">
+    <div class="ph"><h2>Background</h2></div>
+    <h4>Colours</h4>
+    <div class="sw"><i style="background:#0b0b0c"></i><i style="background:#f3f0e8"></i><i style="background:#12346b"></i><i style="background:#8a8a8a"></i><i style="background:#c8452c"></i></div>
+    <button class="btn">Shuffle colours</button>
+    <h4>Pattern</h4>
+    <div class="rows">
+      <div class="lr">Show pattern<button class="toggle off" aria-label="Pattern"></button></div>
+    </div>
+    <h4>Finish</h4>
+    <div class="rows">
+      <div class="lr"><span>Grain</span><input type="range" value="22" style="width:140px"></div>
+      <div class="lr"><span>Dark corners</span><input type="range" value="15" style="width:140px"></div>
+    </div>
+  </section>
+
+  <!-- SIZES: was top tabs Cover/Header/Column/Sizes + size cards in Save -->
+  <section class="pane" id="sizes">
+    <div class="ph"><h2>Sizes</h2><button class="btn">See all</button></div>
+    <select style="margin-bottom:12px"><option>Blog post</option><option>Social post</option><option>Dev platforms</option><option>Newsletter</option><option>Video</option><option>App or store</option><option>Print</option></select>
+    <div class="sizes">
+      <button class="sz on"><span class="shape"><i style="width:24px;height:13px"></i></span><b>Share image</b><span>1200 × 630</span></button>
+      <button class="sz"><span class="shape"><i style="width:26px;height:11px"></i></span><b>Desktop header</b><span>2400 × 1000</span></button>
+      <button class="sz"><span class="shape"><i style="width:13px;height:17px"></i></span><b>Mobile header</b><span>1080 × 1350</span></button>
+      <button class="sz"><span class="shape"><i style="width:22px;height:13px"></i></span><b>Post card</b><span>800 × 450</span></button>
+    </div>
+    <h4>Custom</h4>
+    <div style="display:flex;gap:6px;align-items:center"><input class="inp" placeholder="Width"><span style="color:var(--t3)">×</span><input class="inp" placeholder="Height"><button class="btn">Add</button></div>
+  </section>
+</aside>
+
+<main>
+  <div class="stage">
+    <i class="crop a"></i><i class="crop b"></i><i class="crop c"></i><i class="crop d"></i>
+    <div class="cover"><img src="assets/castle.jpg" alt=""><div class="grain"></div><div class="kick">GATEHOUSE FIREWALL</div><div class="ttl">Medieval Firewall</div></div>
+    <div class="mark">Share image 1200 × 630</div>
+  </div>
+  <div class="dock">
+    <button class="btn" style="border:0">+ Add</button>
+    <span class="div"></span>
+    <button class="ib" aria-label="Zoom out">−</button><span class="z">100%</span><button class="ib" aria-label="Zoom in">+</button>
+    <span class="div"></span>
+    <button class="ib" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><kbd style="border:0">?</kbd></button>
+  </div>
+</main>
+
+<div class="dlg" id="settings"><div class="box">
+  <div class="side"><button class="on">Brand</button><button>Site folder</button><button>Ask AI</button><button>AI tools</button><button>Taste</button><button>Help</button></div>
+  <div class="body">
+    <h2>Brand</h2>
+    <h4>Colours</h4>
+    <div class="sw"><i style="background:#0b0b0c"></i><i style="background:#f3f0e8"></i><i style="border-style:dashed"></i></div>
+    <h4>Fonts</h4>
+    <div class="rows"><div class="lr"><span>Headings</span><select style="width:180px"><option>Archivo Black</option></select></div><div class="lr"><span>Labels</span><select style="width:180px"><option>JetBrains Mono</option></select></div></div>
+    <h4>Logo</h4>
+    <button class="btn">Upload SVG</button>
+    <div class="rows" style="margin-top:16px"><div class="lr">Use my brand in looks<button class="toggle"></button></div></div>
+  </div>
+</div></div>
+
+<div class="legend"><b>Mockup</b><p>Click the rail, Export, the Slate menu and Settings</p><p>Thumbnails are rough CSS stand-ins for the real looks</p></div>
+
+<script>
+const looks = [['Film streaks','grayscale(1) contrast(1.1) brightness(.9)'],['Halftone','grayscale(1) contrast(2) brightness(1.2)'],['Paper','grayscale(1) contrast(3) brightness(1.4)'],['Blueprint','grayscale(1) sepia(1) hue-rotate(180deg) saturate(3) brightness(.8)'],['Glitch','grayscale(1) contrast(1.4)'],['Pixel noise','grayscale(1) contrast(1.2) blur(1px)'],['Quiet mono','grayscale(1) brightness(.7)'],['Riso poster','sepia(1) saturate(3) hue-rotate(-30deg)']];
+const tile = ([n, f], i, cls = '') => `<button class="tile ${i === 0 ? 'on' : ''}"><div class="th ${cls}"><img src="assets/castle.jpg" style="filter:${f}" alt=""><i>Medieval Firewall</i></div>${n}</button>`;
+document.getElementById('lookgrid').innerHTML = looks.map((l, i) => tile(l, i)).join('');
+const fonts = [['Archivo Black','Archivo Black'],['Fraunces','Georgia'],['Instrument Serif','Times New Roman'],['DM Serif','Georgia']];
+document.getElementById('fontgrid').innerHTML = fonts.map(([n, f], i) => `<button class="tile ${i === 0 ? 'on' : ''}"><div class="th"><img src="assets/castle.jpg" style="filter:grayscale(1) brightness(.8)" alt=""><i style="font-family:'${f}'">Medieval Firewall</i></div>${n}</button>`).join('');
+document.getElementById('strip').innerHTML = Array.from({ length: 6 }, (_, i) => `<img src="assets/castle.jpg" style="object-position:${i * 20}% 50%" alt="">`).join('');
+document.querySelectorAll('.ri[data-p]').forEach(b => b.onclick = () => { document.querySelectorAll('.ri').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.p)); });
+document.querySelectorAll('[data-menu]').forEach(b => b.onclick = e => { e.stopPropagation(); const m = document.getElementById(b.dataset.menu); const was = m.classList.contains('on'); document.querySelectorAll('.menu').forEach(x => x.classList.remove('on')); m.classList.toggle('on', !was); });
+document.querySelectorAll('.menu').forEach(m => m.onclick = e => e.stopPropagation());
+document.addEventListener('click', () => document.querySelectorAll('.menu').forEach(x => x.classList.remove('on')));
+document.querySelectorAll('[data-settings]').forEach(b => b.onclick = e => { e.stopPropagation(); document.getElementById('settings').classList.add('on'); });
+document.getElementById('settings').onclick = e => { if (e.target.id === 'settings') e.target.classList.remove('on'); };
+document.querySelectorAll('.tabs, .chips, .seg').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }));
+</script>
+</body>
+</html>
