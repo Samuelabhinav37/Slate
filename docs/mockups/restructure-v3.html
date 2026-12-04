@@ -90,6 +90,14 @@ aside.props{background:var(--pn);border-left:1px solid var(--ln);overflow:auto}
 .track.warm::before{background:linear-gradient(90deg,#5b8bd9,var(--pn3) 50%,#e0b04a)}
 .sub{color:var(--t3);font-size:11px;margin:12px 0 4px}
 .empty{color:var(--t3)}
+.closed .sh{height:40px;margin:0;padding:0 12px;border-bottom:1px solid var(--ln);color:var(--t3);font-weight:400}
+.closed .sh:hover{color:var(--t1)}
+.ctxm{position:fixed;display:none;z-index:9;width:232px;background:var(--pn);border:1px solid var(--ln2);border-radius:8px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.ctxm.on{display:block}
+.ctxm button{display:flex;justify-content:space-between;width:100%;height:26px;padding:0 8px;border:0;background:none;border-radius:4px;text-align:left}
+.ctxm button:hover{background:var(--sel);color:#0b0b0c}
+.ctxm kbd{font:10.5px UIMono,monospace;color:var(--t3)}.ctxm button:hover kbd{color:#0b0b0c}
+.ctxm hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
 .legend{position:fixed;left:368px;bottom:16px;width:260px;background:var(--pn);border:1px solid var(--ln2);border-radius:10px;padding:10px 12px;color:var(--t2);font-size:11.5px;z-index:5}
 .legend b{color:var(--t1);font-weight:500;display:block;margin-bottom:2px}
 </style>
@@ -181,14 +189,21 @@ aside.props{background:var(--pn);border-left:1px solid var(--ln);overflow:auto}
     <div class="sec"><div class="sh">Size</div><select class="sel"><option>Share image, 1200 × 630</option></select></div>
     <div class="sec" id="adjust"><div class="sh">Adjust<button class="ib" title="Reset all" aria-label="Reset all">↺</button></div></div>
     <div class="sec"><div class="sh">Effect<button class="ib" aria-label="Add effect">+</button></div><div class="row"><select class="sel"><option>Film streaks</option></select><div class="inp"><input value="100%"></div></div></div>
-    <div class="sec"><div class="sh">Finish<button class="ib" aria-label="Add">+</button></div>
-      <div class="adj"><label>Grain</label><div class="track"><div class="fill" style="left:0;width:35%"></div><div class="kn" style="left:35%"></div></div><div class="num">35</div></div>
-      <div class="adj"><label>Vignette</label><div class="track"><div class="fill" style="left:0;width:0"></div><div class="kn" style="left:0"></div></div><div class="num">0</div></div>
+    <div class="sec"><div class="sh">Grain<button class="ib" aria-label="Remove grain">−</button></div>
+      <div class="adj"><label>Amount</label><div class="track"><div class="fill" style="left:0;width:35%"></div><div class="kn" style="left:35%"></div></div><div class="num">35</div></div>
     </div>
+    <div class="closed" id="closed"></div>
   </div>
 </aside>
 
-<div class="legend"><b>Mockup v3</b>Right: properties for what is selected (Title) or the whole cover (Cover tab). Middle: only a small bar next to what you touch. Press / or + to add</div>
+<div class="legend"><b>Mockup v3.1, after Paper</b>Right: Title tab or Cover tab. Sections you have not used stay one quiet line with +, click + to open one. Right-click the cover for the menu. Press / to add</div>
+<div class="ctxm" id="ctxm">
+  <button>Copy<kbd>Ctrl C</kbd></button><button>Paste<kbd>Ctrl V</kbd></button><button>Duplicate<kbd>Ctrl D</kbd></button>
+  <hr><button>Copy style<kbd>Ctrl Alt C</kbd></button><button>Paste style<kbd>Ctrl Alt V</kbd></button>
+  <hr><button>Bring to front<kbd>]</kbd></button><button>Send to back<kbd>[</kbd></button>
+  <hr><button>Hide<kbd>Ctrl Shift H</kbd></button><button>Lock<kbd>Ctrl Shift L</kbd></button>
+  <hr><button>Cut out the subject</button><button>Take colours from the photo</button>
+</div>
 
 <script>
 const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
@@ -210,6 +225,15 @@ for (const [l, v, cls = '', pos] of rows) {
   adj.append(r);
 }
 $$('.tabs button').forEach(b => b.onclick = () => { $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); $('#pTitle').hidden = b.dataset.t !== 'title'; $('#pCover').hidden = b.dataset.t !== 'cover'; });
+// Paper: unused sections are one line with +; + opens the section with its controls
+const CL = { Shadow: ['Blur', 'Distance'], Outline: ['Width'], Vignette: ['Amount'], Paper: ['Amount'], Scanlines: ['Amount'], Motion: ['Speed'] };
+for (const [k, list] of Object.entries(CL)) {
+  const d = document.createElement('div'); d.innerHTML = `<div class="sh">${k}<button class="ib" aria-label="Add ${k}">+</button></div>`;
+  d.querySelector('button').onclick = () => { const sec = document.createElement('div'); sec.className = 'sec'; sec.innerHTML = `<div class="sh">${k}<button class="ib" aria-label="Remove">−</button></div>` + list.map(l => `<div class="adj"><label>${l}</label><div class="track"><div class="fill" style="left:0;width:40%"></div><div class="kn" style="left:40%"></div></div><div class="num">40</div></div>`).join(''); sec.querySelector('button').onclick = () => { sec.remove(); d.hidden = false; }; $('#closed').before(sec); d.hidden = true; };
+  $('#closed').append(d);
+}
+$('.cover').oncontextmenu = e => { e.preventDefault(); const m = $('#ctxm'); m.style.left = e.clientX + 'px'; m.style.top = Math.min(innerHeight - 360, e.clientY) + 'px'; m.classList.add('on'); };
+document.addEventListener('click', () => $('#ctxm').classList.remove('on'));
 $('#plus').onclick = e => { e.stopPropagation(); $('#slash').classList.toggle('on'); $('#slash input').focus(); };
 document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); $('#slash').classList.add('on'); $('#slash input').focus(); } if (e.key === 'Escape') $('#slash').classList.remove('on'); });
 document.addEventListener('click', e => { if (!e.target.closest('#slash')) $('#slash').classList.remove('on'); });
