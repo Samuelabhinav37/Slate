@@ -8,7 +8,8 @@ import { svgToSymbol, searchIcons, loadIcon, searchPhotos, loadPhoto, moodFrom }
 import { askAI, getKey, setKey } from './ai.js';
 import { PAIRS, fontList, loadFont, isReady, categoryOf } from './fonts.js';
 import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
-import { LOOKS, strengthBase, setStrength } from './looks.js';
+import { LOOKS, FIELD_NOTES, strengthBase, setStrength } from './looks.js';
+import { openStart, photoTags } from './start.js';
 import { NEW, itemBox, colourOf } from './items.js';
 import { hitTurned, snapMove, alignShift } from './edit.js';
 
@@ -277,7 +278,7 @@ const lookOf = r => r?.look && LOOKS.find(l => l.id === r.look.id);
 function tagsOf(r) {
   const L = lookOf(r);
   return ['style:' + r.art.style, styleTag[r.art.style], themeTag[r.theme], ...(r.text?.on ? [CAT_TAG[categoryOf(r.text.font)], 'font:' + r.text.font] : []),
-    ...(r.photos?.length ? ['photo'] : []), ...(r.texture && r.texture.kind !== 'none' ? ['paper'] : []), ...(L ? ['look:' + L.id, ...L.tags] : [])].filter(Boolean);
+    ...(r.photos?.length ? ['photo', ...r.photos.flatMap(p => p.tags || [])] : []), ...(r.texture && r.texture.kind !== 'none' ? ['paper'] : []), ...(L ? ['look:' + L.id, ...L.tags] : [])].filter(Boolean);
 }
 const lookTags = L => ['look:' + L.id, ...L.tags, themeTag[L.r.theme], ...(L.r.art?.style ? ['style:' + L.r.art.style, styleTag[L.r.art.style]] : [])].filter(Boolean);
 function learn(action, tags = tagsOf(R)) { learnTags(taste, tags, action); store('slate:taste', taste); }
@@ -1184,12 +1185,15 @@ function openProject() {
 }
 
 /* ---------- photos ---------- */
+function photoEntry(id, bmp, n = 0, credit = '') {
+  return { id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit, fill: false };
+}
 async function addPhotos(files) {
   for (const f of [...files].filter(f => f.type.startsWith('image/'))) {
     if (R.photos.length >= 3) { toast('Up to 3 photos'); break; }
     let bmp; try { bmp = await createImageBitmap(f); } catch { toast('Could not read that image'); continue; }
     const id = nextId++, n = R.photos.length; assets[id] = bmp; putPhoto(id, f); commit('Added a photo');
-    R.photos.push({ id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit: f.credit || '', fill: false });
+    R.photos.push(photoEntry(id, bmp, n, f.credit));
     sel = 'photo:' + id;
   }
   if (!inPanel('photos')) setPanel('photos'); else refresh(true);
@@ -1581,7 +1585,39 @@ window.slate = {
   setBridge(state) { bridge.state = state; $('live').hidden = state !== 'on'; if (panel === 'settings') refresh(true); },
 };
 
+/* ---------- Start: topic or pasted lines -> Field Notes looks -> photos in those looks -> editor ---------- */
+let tempId = 90000;
+function newCover(initial) {
+  let order = null;
+  openStart({ el, esc, toast, learn, initial, searchPhotos, looks: FIELD_NOTES, lookTags, photoTags,
+    card: (r, label, small, o) => card(r, label, small, o),
+    rankLooks: l => order ||= rank(taste, l, lookTags),
+    rankPhotos: list => rank(taste, list, p => p.tags),
+    thumbBitmap: async it => createImageBitmap(await (await fetch(it.thumb)).blob()),
+    recent: () => load('slate:topics', []),
+    remember: t => store('slate:topics', [t, ...load('slate:topics', []).filter(x => x !== t)].slice(0, 5)),
+    recipeFor(L, title, topic, p) {
+      const from = normalize({ title, cat: topic });
+      if (p) { p.pid ||= tempId++; assets[p.pid] = p.bmp; from.photos = [{ ...photoEntry(p.pid, p.bmp, 0, p.credit), tags: p.tags }]; }
+      return lookRecipe(L, from);
+    },
+    async onOpen(L, p, title, topic) {
+      const from = { ...clone(R), title, cat: topic.replace(/^\w/, c => c.toUpperCase()), photos: [], items: [] };
+      if (p) {
+        toast('Opening the full photo…');
+        try { const blob = await loadPhoto(p), bmp = await createImageBitmap(blob), id = nextId++;
+          assets[id] = bmp; putPhoto(id, blob); from.photos = [{ ...photoEntry(id, bmp, 0, p.credit), tags: p.tags }]; }
+        catch { toast('That photo would not load, so the look opens without it'); }
+      }
+      commit('New cover: ' + L.name.toLowerCase()); beforeLook = clone(R); R = lookRecipe(L, from); sel = 'none'; fixSel(); refresh(true);
+      learn('pick', tagsOf(R));
+    },
+  });
+}
+$('newBtn').onclick = () => newCover();
+
 start();
 restorePhotos();
 refresh(true);
+if (location.hash === '#new' || !localStorage.getItem('slate:current')) newCover();
 import('./bridge.js').catch(() => {});

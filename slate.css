@@ -345,3 +345,25 @@ body.zen .stage{padding-bottom:0}
 .mlist button{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;background:none;padding:9px 6px;border-radius:8px;text-align:left;color:var(--tx)}
 .mlist button:hover{background:rgba(255,255,255,.06)}.mlist button small{color:var(--faint)}.mlist hr{border:0;border-top:1px solid var(--ln);margin:5px 0}
 .drawer .dlh{margin:18px 0 8px}
+
+/* Start: a topic or pasted lines, the Field Notes looks, then photos in those looks */
+.start{position:fixed;inset:0;z-index:50;background:rgba(6,6,8,.82);backdrop-filter:blur(6px);display:grid;place-items:start center;overflow:auto;padding:48px 20px}
+.st-in{width:min(1180px,100%);background:var(--pn);border:1px solid var(--ln2);border-radius:16px;padding:22px 24px 28px}
+.st-top{display:flex;justify-content:space-between;align-items:center}.st-top h2{margin:0;font-size:20px}
+.st-q{display:flex;gap:10px;margin-top:14px}
+.st-q textarea{flex:1;resize:none;min-height:46px;padding:12px 14px;border-radius:11px;border:1px solid var(--ln3);background:var(--pn2);font-size:16px;line-height:1.4;outline:none}
+.st-q textarea:focus{border-color:var(--hi)}.st-q .pill{height:46px}
+.st-status{color:var(--dim);margin:14px 0 8px;min-height:16px}
+.st-photos{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;min-height:8px}
+.st-photos button{flex:none;padding:0;border:2px solid transparent;border-radius:8px;background:none;overflow:hidden}
+.st-photos button[aria-selected="true"]{border-color:var(--hi)}
+.st-photos img{display:block;height:76px;width:auto;filter:grayscale(1)}
+.st-mode{display:flex;gap:6px;margin:14px 0 12px}
+.st-mode button{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--ln2);background:none;color:var(--dim)}
+.st-mode button.on{background:var(--hi);color:#0b0b0c;border-color:var(--hi)}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.st-grid .card{position:relative}.st-grid .card canvas{width:100%;height:auto}
+.st-heart{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#fff;font-size:15px}
+.st-heart.on{background:#fff;color:#e0245e}
+.st-all{position:absolute;top:8px;left:8px;padding:5px 8px;border-radius:7px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;opacity:0;transition:opacity .15s}
+.st-grid .card:hover .st-all,.st-all:focus{opacity:1}

@@ -37,6 +37,7 @@ export const THEME_GROUPS = {
     news:     ['Newsprint','#f1efe8', '#dedad0', '#262421', '#000000', '#1a1917', 1],
     noir:     ['Noir red', '#050505', '#161616', '#e9e9e9', '#ff3b30', '#ffffff'],
     darknet:  ['Darknet',  '#000000', '#0b0b0b', '#f2f2f2', '#e10600', '#ffffff'],
+    drafting: ['Drafting blue', '#12346b', '#1b4183', '#dfe9ff', '#ffffff', '#ffffff'],
   },
   Light: {
     paper:    ['Paper',    '#f7f4ff', '#ffe7ef', '#5a58ef', '#ff5d8e', '#15162a', 1],
@@ -409,8 +410,8 @@ export const STYLES = {
 };
 
 /* ---------- photo treatments (cached per photo + params) ---------- */
-export const TREATMENTS = ['original', 'mono', 'noir', 'warm', 'duotone', 'tritone', 'threshold', 'posterize', 'bayer', 'atkinson', 'halftone', 'lines', 'pixel', 'riso', 'glitch', 'ascii', 'soft', 'crt', 'crosshatch', 'contour', 'pixelsort', 'vhs', 'screen'];
-export const TREAT_NAMES = { original: 'Original', mono: 'Mono', noir: 'Noir', warm: 'Warm film', duotone: 'Duotone', tritone: 'Tritone', threshold: '1-bit', posterize: 'Posterize', bayer: 'Dither', atkinson: 'Atkinson', halftone: 'Halftone', lines: 'Line screen', pixel: 'Pixel', riso: 'Riso', glitch: 'Glitch', ascii: 'ASCII', soft: 'Soft blur', crt: 'CRT', crosshatch: 'Crosshatch', contour: 'Contour', pixelsort: 'Pixel sort', vhs: 'VHS', screen: 'Screenprint' };
+export const TREATMENTS = ['original', 'mono', 'noir', 'warm', 'duotone', 'tritone', 'threshold', 'posterize', 'bayer', 'atkinson', 'halftone', 'lines', 'pixel', 'riso', 'glitch', 'ascii', 'soft', 'crt', 'crosshatch', 'contour', 'pixelsort', 'vhs', 'screen', 'blueprint', 'film'];
+export const TREAT_NAMES = { blueprint: 'Blueprint', film: 'Film streaks', original: 'Original', mono: 'Mono', noir: 'Noir', warm: 'Warm film', duotone: 'Duotone', tritone: 'Tritone', threshold: '1-bit', posterize: 'Posterize', bayer: 'Dither', atkinson: 'Atkinson', halftone: 'Halftone', lines: 'Line screen', pixel: 'Pixel', riso: 'Riso', glitch: 'Glitch', ascii: 'ASCII', soft: 'Soft blur', crt: 'CRT', crosshatch: 'Crosshatch', contour: 'Contour', pixelsort: 'Pixel sort', vhs: 'VHS', screen: 'Screenprint' };
 const BAYER8 = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
 const cache = new Map();
 
@@ -458,7 +459,8 @@ export function treated(bmp, P, t, w, h) {
     case 'glitch': { const r = rng(P.id * 13 + 7), off = new Int16Array(h); let cur = 0; for (let y = 0; y < h; y++) { if (r() < .04) cur = r() < .5 ? 0 : Math.round((r() - .5) * w * .12 * (amt + .3)); off[y] = cur; }
       const sh = Math.round(lerp(3, 16, amt)), src = new Uint8ClampedArray(d);
       for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const xs = clamp(x2 - off[y], 0, w - 1), i = y * w + x2, a = L[y * w + clamp(xs - sh, 0, w - 1)], b2 = L[y * w + xs], c2 = L[y * w + clamp(xs + sh, 0, w - 1)];
-        const base = two(b2); put(i, [clamp(base[0] + (a - b2) * 180, 0, 255), base[1], clamp(base[2] + (c2 - b2) * 180, 0, 255)]); } void src; } break;
+        const base = two(b2); if (P.bw) { const g = (a - c2) * 90; put(i, [clamp(base[0] + g, 0, 255), clamp(base[1] + g, 0, 255), clamp(base[2] + g, 0, 255)]); continue; }   // black and white: the split shows as light and shade, not red and blue
+        put(i, [clamp(base[0] + (a - b2) * 180, 0, 255), base[1], clamp(base[2] + (c2 - b2) * 180, 0, 255)]); } void src; } break;
     case 'pixelsort': { const thr = lerp(.25, .75, 1 - amt), src = new Uint8ClampedArray(d);
       for (let y = 0; y < h; y++) { let x0 = -1;
         for (let x2 = 0; x2 <= w; x2++) { const on = x2 < w && L[y * w + x2] > thr;
@@ -472,6 +474,11 @@ export function treated(bmp, P, t, w, h) {
           if (y % 3 === 0) { d[o] *= .8; d[o + 1] *= .8; d[o + 2] *= .8; } } } } break;
     case 'screen': { const r = rng(7), grit = lerp(.15, .6, amt), hiT = .82;
       for (let i = 0; i < N; i++) { const v = L[i], n = (r() - .5) * grit; put(i, v > hiT + n * .5 ? C : v + n > .5 ? B : A); } } break;
+    case 'blueprint': { // traced edges in the line colour on the background, a little tone kept in the darks
+      for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const i = y * w + x2, l = x2 ? L[i - 1] : L[i], r2 = x2 < w - 1 ? L[i + 1] : L[i], u = y ? L[i - w] : L[i], dn = y < h - 1 ? L[i + w] : L[i];
+        const e = clamp((Math.abs(r2 - l) + Math.abs(dn - u)) * lerp(2.5, 6, amt)); put(i, mix(mix(A, B, (1 - L[i]) * .08), B, e)); } } break;
+    case 'film': { const r = rng(P.id === 'fx' ? 5 : P.id * 11 + 5), g = lerp(.06, .2, amt); // soft black and white, grain, darker corners
+      for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const i = y * w + x2, dx = x2 / w - .5, dy = y / h - .5, v = clamp((.07 + L[i] * .86 + (r() - .5) * g) * (1 - (dx * dx + dy * dy) * .9)) * 255; put(i, [v, v, v]); } } break;
     default: for (let i = 0; i < N; i++) put(i, two(L[i]));
   }
   x.putImageData(im, 0, 0);
@@ -479,8 +486,10 @@ export function treated(bmp, P, t, w, h) {
   if (['halftone', 'lines', 'riso', 'ascii', 'crt', 'crosshatch', 'contour'].includes(P.treat)) {
     const Ls = L;
     if (P.treat !== 'crt') { x.fillStyle = t.bg; x.fillRect(0, 0, w, h); }
-    if (P.treat === 'halftone') { const st = lerp(6, 24, amt); x.fillStyle = t.line; x.save(); x.translate(w / 2, h / 2); x.rotate(Math.PI / 4); x.translate(-w / 2, -h / 2);
-      for (let y = -h * .3; y < h * 1.3; y += st) for (let x2 = -w * .3; x2 < w * 1.3; x2 += st) { const sx = Math.round((x2 - w / 2) * Math.cos(-Math.PI / 4) - (y - h / 2) * Math.sin(-Math.PI / 4) + w / 2), sy = Math.round((x2 - w / 2) * Math.sin(-Math.PI / 4) + (y - h / 2) * Math.cos(-Math.PI / 4) + h / 2); if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue; const v = Ls[sy * w + sx]; x.beginPath(); x.arc(x2, y, st * .55 * Math.sqrt(v), 0, 7); x.fill(); }
+    // halftone: the grid is turned 45°; dots grow where the photo is closest to the ink
+    if (P.treat === 'halftone') { const st = lerp(6, 24, amt), inkDark = B[0] + B[1] + B[2] < A[0] + A[1] + A[2]; x.fillStyle = t.line; x.save(); x.translate(w / 2, h / 2); x.rotate(Math.PI / 4); x.translate(-w / 2, -h / 2);
+      const D = Math.hypot(w, h) / 2; for (let y = h / 2 - D; y < h / 2 + D; y += st) for (let x2 = w / 2 - D; x2 < w / 2 + D; x2 += st) {   // the rotated grid must cover the whole picture, wide or tall
+         const sx = Math.round((x2 - w / 2) * Math.SQRT1_2 - (y - h / 2) * Math.SQRT1_2 + w / 2), sy = Math.round((x2 - w / 2) * Math.SQRT1_2 + (y - h / 2) * Math.SQRT1_2 + h / 2); if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue; const v = Ls[sy * w + sx]; x.beginPath(); x.arc(x2, y, st * .62 * Math.sqrt(inkDark ? 1 - v : v), 0, 7); x.fill(); }
       x.restore(); }
     if (P.treat === 'lines') { const st = lerp(5, 18, amt); x.fillStyle = t.line; for (let y = 0; y < h; y += st) { x.beginPath(); x.moveTo(0, y + st / 2); for (let x2 = 0; x2 <= w; x2 += 2) { const v = Ls[Math.min(h - 1, Math.round(y + st / 2)) * w + Math.min(w - 1, x2)]; x.lineTo(x2, y + st / 2 - v * st * .48); } for (let x2 = w; x2 >= 0; x2 -= 2) { const v = Ls[Math.min(h - 1, Math.round(y + st / 2)) * w + Math.min(w - 1, x2)]; x.lineTo(x2, y + st / 2 + v * st * .48); } x.fill(); } }
     if (P.treat === 'riso') { const st = lerp(4, 10, amt), r = rng(P.id); x.globalCompositeOperation = t.light ? 'multiply' : 'screen';
@@ -501,9 +510,15 @@ export function treated(bmp, P, t, w, h) {
     if (P.treat === 'contour') { const lv = Math.round(lerp(4, 14, amt));
       for (let y = 0; y < h - 1; y++) for (let x2 = 0; x2 < w - 1; x2++) { const a = Math.floor(Ls[y * w + x2] * lv), b = Math.floor(Ls[y * w + x2 + 1] * lv), c2 = Math.floor(Ls[(y + 1) * w + x2] * lv);
         if (a !== b || a !== c2) { x.fillStyle = a > lv * .8 ? t.acc : t.line; x.fillRect(x2, y, 1.2, 1.2); } } }
-    if (P.treat === 'crt') { const st = Math.round(lerp(3, 8, amt)); x.fillStyle = 'rgba(0,0,0,.45)'; for (let y = 0; y < h; y += st) x.fillRect(0, y, w, Math.max(1, st / 2));
-      const g = x.createRadialGradient(w / 2, h / 2, h * .3, w / 2, h / 2, w * .7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
   }
+  if (P.treat === 'blueprint') { const st = Math.max(12, Math.round(w / 24)); x.fillStyle = t.line; x.globalAlpha = .12;
+    for (let g = st; g < w; g += st) x.fillRect(g, 0, 1, h); for (let g = st; g < h; g += st) x.fillRect(0, g, w, 1); x.globalAlpha = 1; }
+  if (P.treat === 'film') { const r = rng(P.id === 'fx' ? 9 : P.id * 17 + 9); // the dashed diagonal streaks of a scratched negative
+    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1, w / 600); const n = 2 + Math.round(amt * 4);
+    for (let b = 0; b < n; b++) { const bx = r() * w * 1.1, bw = w * (.02 + r() * .04); for (let y = 0; y < h; y += 5) { const cx = bx + (h - y) / 1.9; x.beginPath();
+      for (let k = 0; k < bw; k += 6) if (Math.sin(y * 1.7 + k) > -.2) { x.moveTo(cx + k, y); x.lineTo(cx + k + 3, y - 5); } x.stroke(); } } }
+  if (P.treat === 'crt') { const st = Math.round(lerp(3, 8, amt)); x.fillStyle = 'rgba(0,0,0,.45)'; for (let y = 0; y < h; y += st) x.fillRect(0, y, w, Math.max(1, st / 2));
+      const g = x.createRadialGradient(w / 2, h / 2, h * .3, w / 2, h / 2, w * .7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
   cache.set(key, cv);
   return cv;
 }
@@ -632,7 +647,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false 
     const kick = T.kicker ? (T.source === 'category' ? R.series : R.cat) || '' : '';
     const L = textLayout(ctx, T, txt || ' ', kick), ink = t[T.color];
     // contrast check (WCAG 4.5 to 1): when the text would be hard to read, lay a soft scrim under it
-    if (T.scrim !== 'off') {
+    if (T.scrim !== 'off' && T.scrim !== 'bar') {
       const pad = L.size * .7, bg = lumUnder(ctx, L.x, L.y - L.kh, L.w, L.h + L.kh), li = relLum(ink);
       if (bg != null && (Math.max(bg, li) + .05) / (Math.min(bg, li) + .05) < 4.5) {
         ctx.save(); ctx.filter = `blur(${pad * .7}px)`; ctx.fillStyle = li > .4 ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.62)';
@@ -645,7 +660,10 @@ export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false 
       ctx.fillText(kick.toUpperCase(), kx, L.y - L.kh); ctx.restore();
     }
     ctx.save(); ctx.font = `${L.f.w} ${L.size}px "${T.font}"`; ctx.letterSpacing = `${T.tracking * L.size * .3}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink;
-    L.lines.forEach((l, i) => { const lwid = ctx.measureText(l).width; const x = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - lwid : L.x + (L.w - lwid) / 2; ctx.fillText(l, x, L.y + i * L.lh + (L.lh - L.size) / 2); });
+    const bar = T.scrim === 'bar';   // newspaper style: a solid block behind each line, text knocked out of it
+    L.lines.forEach((l, i) => { const lwid = ctx.measureText(l).width; const x = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - lwid : L.x + (L.w - lwid) / 2;
+      if (bar) { const p = L.size * .14; ctx.fillStyle = t.light ? '#0a0a0a' : '#f5f3ee'; ctx.fillRect(x - p, L.y + i * L.lh + (L.lh - L.size) / 2 - p * .6, lwid + p * 2, L.size + p * 1.4); ctx.fillStyle = t.light ? '#f5f3ee' : '#0a0a0a'; }
+      ctx.fillText(l, x, L.y + i * L.lh + (L.lh - L.size) / 2); });
     ctx.restore();
   }
   drawDetails(ctx, R, t, 'over');

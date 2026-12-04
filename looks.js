@@ -1,7 +1,22 @@
 // Looks: whole covers (base, subject, text, finish) with a name and tags, filled with your title and photos.
 // Like Higgsfield moodboards and Lightroom presets: pick a vibe, not settings.
 const T = (font, w, o = {}) => ({ on: true, font, w, kicker: true, ...o });
+// Field Notes: one black and white family for a blog series. The photo fills the cover in one of six treatments,
+// the title sits on black bars (WIRED style), the category is a mono kicker. Same frame, only the treatment changes.
+const FN = (id, name, treat, amount, theme, tags) => ({ id: 'fn-' + id, name, series: 'fieldnotes', tags: ['fieldnotes', 'photo', 'editorial', 'mono', ...tags], pair: ['Archivo Black', 400, 'JetBrains Mono'],
+  r: { theme, art: { on: false }, symbol: { on: false }, bg: { type: 'solid' },
+    text: T('Archivo Black', 400, { size: .52, width: .5, leading: .05, tracking: -.1, kfont: 'JetBrains Mono', scrim: 'bar', x: .06, y: .62 }),
+    photo: { treat, amount, bw: true, fill: true, mask: 'rect', rotate: 0, contrast: .15, shadow: false, border: false }, finish: { grain: .22, vignette: .15 } } });
+export const FIELD_NOTES = [
+  FN('halftone', 'Halftone', 'halftone', .04, 'news', ['print', 'light', 'calm']),
+  FN('glitch', 'Glitch', 'glitch', .45, 'monoB', ['dark', 'technical', 'bold']),
+  FN('pixel', 'Pixel noise', 'pixel', .08, 'graphite', ['dark', 'retro', 'technical']),
+  FN('blueprint', 'Blueprint', 'blueprint', .5, 'drafting', ['blue', 'technical', 'calm']),
+  FN('xerox', 'Paper / xerox', 'screen', .5, 'news', ['paper', 'print', 'light', 'gritty']),
+  FN('film', 'Film streaks', 'film', .5, 'monoB', ['dark', 'retro', 'calm']),
+];
 export const LOOKS = [
+  ...FIELD_NOTES,
   { id: 'night-sky', name: 'Night sky', tags: ['dark', 'calm', 'space', 'serif'], pair: ['Fraunces', 600, 'Inter'],
     r: { theme: 'midnight', art: { style: 'constellation', side: 'right', empty: .55, density: .45 }, decor: { on: true, kind: 'stars', where: 'empty', amount: .5, sparkle: .6, glow: .5 }, gl: { fx: 'bloom', amount: .35 }, text: T('Fraunces', 600, { size: .5, width: .5 }), finish: { grain: .3 } } },
   { id: 'swiss', name: 'Swiss editorial', tags: ['light', 'bold', 'editorial', 'sans', 'minimal'], pair: ['Archivo', 700, 'JetBrains Mono'],
