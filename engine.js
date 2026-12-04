@@ -416,9 +416,40 @@ const BAYER8 = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12,
 const cache = new Map();
 
 // returns a canvas of the photo at size w x h, treated
+// One tone curve for the cover and for photos, built like Lightroom's light panel. Brightness bends the midtones
+// (a gamma, so pure black and white stay put), contrast is an S-curve around the middle, highlights and shadows
+// each move one end only, fade lifts the blacks and lowers the whites. Returns 256 values, or null when nothing is set
+export function toneCurve(A) {
+  const b = A.bright || 0, c = A.contrast || 0, hl = A.highlights || 0, sh = A.shadows || 0, fd = A.fade || 0;
+  if (!b && !c && !hl && !sh && !fd) return null;
+  const out = new Float32Array(256), g = 2 ** (-b * 1.3), p = 2 ** (c * 1.4), ss = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < 256; i++) {
+    let x = (i / 255) ** g;
+    x = x < .5 ? .5 * (2 * x) ** p : 1 - .5 * (2 - 2 * x) ** p;
+    const wh = ss(.4, 1, x), ws = 1 - ss(0, .6, x);
+    x += hl * .35 * wh * (hl > 0 ? 1 - x : x);
+    x += sh * .35 * ws * (sh > 0 ? 1 - x : x);
+    x = fd * .14 + x * (1 - fd * .26);
+    out[i] = clamp(x);
+  }
+  return out;
+}
+// the whole picture: the curve on each channel, warmth moves red against blue most in the midtones, then saturation
+export function adjustPixels(d, A) {
+  const curve = toneCurve(A), wm = (A.warm || 0) * 22, sat = 1 + (A.sat || 0);
+  if (!curve && !wm && sat === 1) return false;
+  const lut = new Uint8ClampedArray(256), rl = new Uint8ClampedArray(256), bl = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) { const v = curve ? curve[i] * 255 : i, m = 1 - Math.abs(v / 127.5 - 1) * .5; lut[i] = v; rl[i] = v + wm * m; bl[i] = v - wm * m; }
+  for (let i = 0; i < d.length; i += 4) {
+    let r = rl[d[i]], g = lut[d[i + 1]], b = bl[d[i + 2]];
+    if (sat !== 1) { const L = r * .2126 + g * .7152 + b * .0722; r = L + (r - L) * sat; g = L + (g - L) * sat; b = L + (b - L) * sat; }
+    d[i] = r; d[i + 1] = g; d[i + 2] = b;
+  }
+  return true;
+}
 export function treated(bmp, P, t, w, h) {
   w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h));
-  const key = [P.id, P.treat, P.amount, P.contrast, P.bright, P.invert, P.flip, P.sat, P.bw, P.cz, P.cx, P.cy, t.bg, t.line, t.acc, w, h].join('|');
+  const key = [P.id, P.treat, P.amount, P.contrast, P.bright, P.highlights, P.shadows, P.fade, P.warm, P.invert, P.flip, P.sat, P.bw, P.cz, P.cx, P.cy, t.bg, t.line, t.acc, w, h].join('|');
   if (!P.nocache && cache.has(key)) return cache.get(key);
   if (cache.size > 40) cache.delete(cache.keys().next().value);
   const cv = new OffscreenCanvas(w, h), x = cv.getContext('2d', { willReadFrequently: true });
@@ -428,13 +459,13 @@ export function treated(bmp, P, t, w, h) {
   x.filter = f.join(' ') || 'none';
   if (P.flip) { x.translate(w, 0); x.scale(-1, 1); }
   x.drawImage(bmp, (w - dw) / 2 + (P.cx || 0) * (w - dw) / 2, (h - dh) / 2 + (P.cy || 0) * (h - dh) / 2, dw, dh); x.filter = 'none'; x.setTransform(1, 0, 0, 1, 0, 0);
-  if (P.treat === 'original' && !P.contrast && !P.bright && !P.invert) { cache.set(key, cv); return cv; }
+  if (P.treat === 'original' && !toneCurve(P) && !P.warm && !P.invert) { cache.set(key, cv); return cv; }
   const im = x.getImageData(0, 0, w, h), d = im.data, N = w * h;
   // luminance with auto levels, contrast and brightness
   const L = new Float32Array(N); let lo = 1, hi = 0;
   for (let i = 0; i < N; i++) { const v = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255; L[i] = v; if (i % 16 === 0) { if (v < lo) lo = v; if (v > hi) hi = v; } }
-  const span = Math.max(.05, hi - lo), con = 1 + P.contrast * 1.5, br = P.bright * .35;
-  for (let i = 0; i < N; i++) { let v = (L[i] - lo) / span; v = (v - .5) * con + .5 + br; v = clamp(v); L[i] = P.invert ? 1 - v : v; }
+  const span = Math.max(.05, hi - lo), tc = toneCurve(P);
+  for (let i = 0; i < N; i++) { let v = clamp((L[i] - lo) / span); if (tc) v = tc[Math.round(v * 255)]; L[i] = P.invert ? 1 - v : v; }
   const A = rgb(t.bg), B = rgb(t.line), C = rgb(t.acc);
   const put = (i, c) => { d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; };
   const mix = (a, b, v) => [lerp(a[0], b[0], v), lerp(a[1], b[1], v), lerp(a[2], b[2], v)];
@@ -481,6 +512,7 @@ export function treated(bmp, P, t, w, h) {
       for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const i = y * w + x2, dx = x2 / w - .5, dy = y / h - .5, v = clamp((.07 + L[i] * .86 + (r() - .5) * g) * (1 - (dx * dx + dy * dy) * .9)) * 255; put(i, [v, v, v]); } } break;
     default: for (let i = 0; i < N; i++) put(i, two(L[i]));
   }
+  if (P.warm) adjustPixels(d, { warm: P.warm });
   x.putImageData(im, 0, 0);
   // vector-ish treatments drawn on top of a flat bg
   if (['halftone', 'lines', 'riso', 'ascii', 'crt', 'crosshatch', 'contour'].includes(P.treat)) {
@@ -689,11 +721,9 @@ export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false 
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
   // whole-cover adjustments, like the light sliders in VSCO: run after every effect so they move the final picture
-  if (F.bright || F.contrast || F.sat) {
-    const cvs = ctx.canvas, snap = new OffscreenCanvas(cvs.width, cvs.height); snap.getContext('2d').drawImage(cvs, 0, 0);
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'copy';
-    ctx.filter = `brightness(${1 + F.bright * .5}) contrast(${1 + F.contrast * .6}) saturate(${1 + F.sat})`;
-    ctx.drawImage(snap, 0, 0); ctx.restore();
+  if (F.bright || F.contrast || F.sat || F.highlights || F.shadows || F.fade || F.warm) {
+    const im = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+    if (adjustPixels(im.data, F)) ctx.putImageData(im, 0, 0);
   }
   if (!thumb && !fast && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
@@ -722,6 +752,6 @@ export function defaultRecipe(title, cat) {
     photos: [],
     symbol: { on: true, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
     text: { on: false, source: 'title', custom: '', font: 'Cormorant', w: 600, kicker: false, kfont: 'Inter', fit: true, scrim: 'auto', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
-    finish: { bright: 0, contrast: 0, sat: 0, grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
+    finish: { bright: 0, contrast: 0, highlights: 0, shadows: 0, warm: 0, sat: 0, fade: 0, grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
   };
 }

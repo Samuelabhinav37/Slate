@@ -413,3 +413,7 @@ body.zen .stage{padding-bottom:0}
 .ctx .step{display:flex;align-items:center;height:32px;border:1px solid var(--ln2);border-radius:8px;margin:0 2px}
 .ctx .step button{width:28px;padding:0;justify-content:center;height:30px}
 .ctx .step input{width:36px;height:30px;border:0;background:none;color:var(--tx);text-align:center;font:12.5px UIMono,monospace;font-variant-numeric:tabular-nums}
+
+/* adjust sliders: centre-zero tracks fill from the middle, warmth shows blue to yellow */
+.drawer .field.adj.warm input[type=range]{accent-color:#e0b04a}
+.drawer .reset{margin-top:16px;width:100%}

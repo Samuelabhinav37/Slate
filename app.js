@@ -184,7 +184,7 @@ function field(box, label, path, min = 0, max = 1, step = .01, fmt, refsArr = re
   i.onchange = () => delete i.dataset.c;
   i.oninput = () => { set(R, path, +i.value); refresh(); };
   // double-click resets, like most editors; photo and sticker paths fall back to their own defaults
-  const def = get(defaultRecipe('', ''), path) ?? { amount: .3, contrast: 0, bright: 0, sat: 0, cz: 1, cx: 0, cy: 0, radius: .12, scale: .42, rotate: 0, opacity: 1, size: .35 }[path.split('.').pop()];
+  const def = get(defaultRecipe('', ''), path) ?? { amount: .3, contrast: 0, bright: 0, sat: 0, highlights: 0, shadows: 0, warm: 0, fade: 0, cz: 1, cx: 0, cy: 0, radius: .12, scale: .42, rotate: 0, opacity: 1, size: .35 }[path.split('.').pop()];
   if (def != null && !path.startsWith('items.')) { f.title = 'Double-click to reset'; i.ondblclick = () => { commit('Reset ' + label.toLowerCase()); set(R, path, def); refresh(); }; }
   refsArr.push(() => { const v = get(R, path); if (v == null) return; i.value = v; o.textContent = fmt(v); });
   box.append(f); return f;
@@ -741,7 +741,7 @@ const PANELS = {
     box.append(el('<p class="note">Only open licences are shown. The credit goes into the front matter</p>'));
     const P = selPhoto() || (R.photos.length === 1 ? R.photos[0] : null);
     if (!P) { if (R.photos.length) box.append(el('<p class="note" style="margin-top:16px">Click a photo to adjust it</p>')); return; }
-    h4(box, R.photos.length > 1 ? 'Adjust photo ' + (R.photos.indexOf(P) + 1) : 'Adjust photo'); adjustFields(box, 'photos.' + R.photos.indexOf(P));
+    if (R.photos.length > 1) h4(box, 'Photo ' + (R.photos.indexOf(P) + 1)); adjustFields(box, 'photos.' + R.photos.indexOf(P));
     h4(box, 'Effect');
     const g = el('<div class="grid three"></div>'), i = R.photos.indexOf(P);
     for (const t of TREATMENTS) {
@@ -780,7 +780,7 @@ const PANELS = {
   },
   effects(box) {
     head(box, 'Effects');
-    h4(box, 'Light'); adjustFields(box, 'finish');
+    adjustFields(box, 'finish');
     h4(box, 'Effect');
     const g = el('<div class="grid three"></div>');
     for (const t of ['none', ...FX]) {
@@ -871,8 +871,15 @@ const PANELS = {
 };
 function use(r, label) { commit(label); const keepPhotos = R.photos; R = normalize(clone(r)); R.photos = keepPhotos; refresh(true); }
 // brightness, contrast and saturation, shared by the whole cover and each photo; double-click a slider to reset
+const ADJUST = [['Light', [['bright', 'Brightness'], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows']]], ['Colour', [['warm', 'Warmth'], ['sat', 'Saturation'], ['fade', 'Fade', 0]]]];
 function adjustFields(box, base, arr = refs.drawer) {
-  for (const [k, l] of [['bright', 'Brightness'], ['contrast', 'Contrast'], ['sat', 'Saturation']]) field(box, l, base + '.' + k, -1, 1, .01, v => (v > 0 ? '+' : '') + pct(v), arr);
+  for (const [g, list] of ADJUST) {
+    h4(box, g);
+    for (const [k, l, min = -1] of list) { const f = field(box, l, base + '.' + k, min, 1, .01, v => (v > 0 ? '+' : '') + pct(v), arr); f.classList.add('adj', k); if (min) f.classList.add('mid'); }
+  }
+  const r = el('<button class="btn q reset">Reset all</button>');
+  r.onclick = () => { commit('Reset adjustments'); const o = get(R, base); for (const [, list] of ADJUST) for (const [k] of list) o[k] = 0; refresh(true); };
+  box.append(r);
 }
 function textFields(box, arr) {
   field(box, 'Size', 'text.size', 0, 1, .01, undefined, arr); field(box, 'Letter spacing', 'text.tracking', -.3, 1, .01, pct, arr);
@@ -1137,7 +1144,7 @@ function buildCtx() {
       field(b, 'Brightness', pp('bright'), -1, 1, .01, pct, refs.pop); field(b, 'Contrast', pp('contrast'), -1, 1, .01, pct, refs.pop); field(b, 'Saturation', pp('sat'), -1, 1, .01, pct, refs.pop);
       field(b, 'Effect strength', pp('amount'), 0, 1, .01, undefined, refs.pop);
       segc(b, 'Black and white', pp('bw'), [['false', 'Off'], ['true', 'On']], refs.pop); segc(b, 'Invert', pp('invert'), [['false', 'Off'], ['true', 'On']], refs.pop);
-      const r = el('<button class="btn">Reset adjustments</button>'); r.onclick = () => { commit('Reset adjustments'); Object.assign(P, { bright: 0, contrast: 0, sat: 0, amount: .3, bw: false, invert: false }); refresh(); }; b.append(r);
+      const r = el('<button class="btn">Reset adjustments</button>'); r.onclick = () => { commit('Reset adjustments'); Object.assign(P, { bright: 0, contrast: 0, sat: 0, highlights: 0, shadows: 0, warm: 0, fade: 0, amount: .3, bw: false, invert: false }); refresh(); }; b.append(r);
     });
     pop('Crop', b => {
       segc(b, 'Fill the cover', pp('fill'), [['false', 'Off'], ['true', 'On']], refs.pop);
@@ -1206,7 +1213,7 @@ function openProject() {
 
 /* ---------- photos ---------- */
 function photoEntry(id, bmp, n = 0, credit = '') {
-  return { id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit, fill: false };
+  return { id, on: true, x: [.72, .3, .5][n], y: [.5, .45, .62][n], scale: n ? .28 : .42, aspect: bmp.height / bmp.width, rotate: 0, treat: 'duotone', amount: .3, contrast: 0, bright: 0, highlights: 0, shadows: 0, warm: 0, fade: 0, invert: false, mask: n ? 'rounded' : 'rect', opacity: 1, blend: 'source-over', border: false, flip: false, sat: 0, bw: false, cz: 1, cx: 0, cy: 0, radius: .12, shadow: false, credit, fill: false };
 }
 async function addPhotos(files) {
   for (const f of [...files].filter(f => f.type.startsWith('image/'))) {
