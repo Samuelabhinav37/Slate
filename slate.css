@@ -260,7 +260,9 @@ code{font-family:UIMono,monospace;font-size:11.5px;background:var(--pn2);padding
 .board{transform-origin:center;will-change:transform}
 .selbox i:nth-child(2),.selbox i:nth-child(3){cursor:nesw-resize}
 .selbox i{width:11px;height:11px}
-.inedit{position:absolute;z-index:3;margin:0;padding:0;border:0;background:transparent;resize:none;overflow:hidden;white-space:pre-wrap;outline:1.5px solid var(--sel,#4c8dff);outline-offset:6px;border-radius:2px;transform-origin:center}
+.inedit{position:absolute;z-index:3;margin:0;padding:0;border:0;background:transparent;color:transparent;resize:none;overflow:hidden;white-space:pre-wrap;outline:0;transform-origin:center}
+.inedit::selection{background:rgba(122,167,255,.4);color:transparent}
+.typing #selbox,.typing #sz,.typing #hoverbox,.typing .ctx{visibility:hidden}
 .hint{align-items:center;position:relative;z-index:2}
 .addb{height:30px;padding:0 14px;border-radius:9px;border:1px solid var(--ln2);background:var(--tx);color:#111;font-weight:600}
 .addb:hover{opacity:.9}

@@ -282,7 +282,9 @@ function tagsOf(r) {
 }
 const lookTags = L => ['look:' + L.id, ...L.tags, themeTag[L.r.theme], ...(L.r.art?.style ? ['style:' + L.r.art.style, styleTag[L.r.art.style]] : [])].filter(Boolean);
 function learn(action, tags = tagsOf(R)) { learnTags(taste, tags, action); store('slate:taste', taste); }
-const rankedLooks = () => rank(taste, LOOKS, lookTags);
+// the order is worked out once per visit to the panel, so tiles do not jump while you edit
+let lookOrder = null;
+const rankedLooks = () => lookOrder ||= rank(taste, LOOKS, lookTags);
 // the look used most this month, once it is clearly a habit
 const usualLook = () => LOOKS.map(L => [L, value(taste, 'look:' + L.id)]).filter(x => x[1] > 12).sort((a, b) => b[1] - a[1])[0]?.[0];
 
@@ -408,6 +410,7 @@ function setPanel(p) {
   if (document.body.classList.contains('nodrawer')) closeDrawer(false);
   let [to, tab] = WHERE[p] || [p]; if (tab) { tabs[to] = tab; store('slate:tabs', tabs); }
   if (LAYERS[to] || to === 'text') { editSub = { p: to, sel }; to = 'edit'; }
+  if (to !== panel) lookOrder = null;
   panel = to; $('pop').hidden = true; document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('on', b.dataset.p === to)); refresh(true);
 }
 // clicking the open panel's icon again closes the panel, like Figma and VS Code
@@ -935,8 +938,8 @@ function editText(id, selectAll) {
   if (id === 'text') {
     const T = part('text'), L = boxOf('text'), maxW = W * (.3 + .6 * T.width);
     value = T.source === 'title' ? R.title : T.source === 'category' ? R.cat : T.source === 'series' ? (R.series || R.cat) : T.custom;
-    apply = v => { v = v.replace(/\s*\n\s*/g, ' ').trim(); if (!v) return; if (T.source === 'title') R.title = v; else if (T.source === 'category') R.cat = v; else if (T.source === 'series') R.series = v; else R.text.custom = v; };
-    o = R.text; size = L.size; lh = L.lh; font = T.font; w = L.f.w; track = T.tracking * size * .3; color = t[T.color] || t.ink; align = T.align;
+    apply = (v, live) => { v = live ? v.replace(/\n/g, ' ') : v.replace(/\s*\n\s*/g, ' ').trim(); if (!v.trim()) return; if (T.source === 'title') R.title = v; else if (T.source === 'category') R.cat = v; else if (T.source === 'series') R.series = v; else R.text.custom = v; };
+    o = R.text; size = L.size; lh = L.lh; font = T.font; w = L.f.w; track = T.tracking * size * .3; color = T.scrim === 'bar' ? (t.light ? '#f5f3ee' : '#0a0a0a') : t[T.color] || t.ink; align = T.align;
     width = maxW; left = align === 'left' ? L.x : align === 'right' ? L.x + L.w - maxW : L.x + L.w / 2 - maxW / 2;
     if (T.upper) ta.style.textTransform = 'uppercase';
   } else {
@@ -945,17 +948,17 @@ function editText(id, selectAll) {
     if (o.upper) ta.style.textTransform = 'uppercase';
     if (o.rotate) ta.style.transform = `rotate(${o.rotate}deg)`;
   }
-  Object.assign(ta.style, { left: left / W * 100 + '%', top: b.y / H * 100 + '%', width: width / W * 100 + '%', font: `${w} ${size * k}px "${font}"`, lineHeight: lh * k + 'px', letterSpacing: track * k + 'px', color, textAlign: align });
+  Object.assign(ta.style, { left: left / W * 100 + '%', top: b.y / H * 100 + '%', width: width / W * 100 + '%', font: `${w} ${size * k}px "${font}"`, lineHeight: lh * k + 'px', letterSpacing: track * k + 'px', caretColor: color, textAlign: align });
   ta.value = value;
   const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
-  o._edit = true; draw(); $('board').append(ta); fit(); ta.focus(); selectAll ? ta.select() : ta.setSelectionRange(value.length, value.length);
+  document.body.classList.add('typing'); $('addMenu').hidden = true; closePop(); $('board').append(ta); fit(); ta.focus(); selectAll ? ta.select() : ta.setSelectionRange(value.length, value.length);
   let done = false;
   const finish = () => {
-    if (done) return; done = true; delete o._edit; apply(ta.value); ta.remove();
+    if (done) return; done = true; document.body.classList.remove('typing'); apply(ta.value); ta.remove();
     const now = JSON.stringify(R); if (now !== before) { past.push({ r: before, label: 'Edited text' }); future.length = 0; }
     refresh(true);
   };
-  ta.oninput = () => { fit(); if (id !== 'text') { apply(ta.value); } };
+  ta.oninput = () => { apply(ta.value, true); draw(); fit(); };
   ta.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && id === 'text' && !e.shiftKey)) { e.preventDefault(); ta.blur(); } };
   ta.onblur = finish;
 }
@@ -1142,6 +1145,7 @@ function buildCtx() {
 }
 let popFor = null;
 function openPop(b, build) {
+  $('addMenu').hidden = true;
   const p = $('pop');
   if (!p.hidden && popFor === b.textContent) { closePop(); return; }
   closePop(); popFor = b.textContent; b.classList.add('open');

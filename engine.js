@@ -657,7 +657,7 @@ export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false 
     if (kick) {
       ctx.save(); ctx.font = `500 ${L.ks}px "${T.kfont || 'Inter'}"`; ctx.letterSpacing = `${L.ks * .18}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink; ctx.globalAlpha = .78;
       const kw = ctx.measureText(kick.toUpperCase()).width, kx = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - kw : L.x + (L.w - kw) / 2;
-      ctx.fillText(kick.toUpperCase(), kx, L.y - L.kh); ctx.restore();
+      ctx.fillText(kick.toUpperCase(), kx, L.y - L.kh - (T.scrim === 'bar' ? L.size * .14 : 0)); ctx.restore();   // a bar title reaches up into the gap, so the label steps up with it
     }
     ctx.save(); ctx.font = `${L.f.w} ${L.size}px "${T.font}"`; ctx.letterSpacing = `${T.tracking * L.size * .3}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink;
     const bar = T.scrim === 'bar';   // newspaper style: a solid block behind each line, text knocked out of it
