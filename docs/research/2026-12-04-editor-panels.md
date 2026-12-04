@@ -45,3 +45,8 @@ Notes to check against the user's Figma, Canva and Adobe Express videos.
 - Does the panel change when nothing is selected
 - Live preview while dragging, and does undo take one step per drag
 - How text editing starts and ends (double click, Escape, click outside)
+
+## From the user's videos (2026-12-04)
+- Figma (16 s): left rail switches the left panel (File = Pages + Layers tree, Assets, Tools). Nothing selected: right panel shows Page colour + %, Styles +, Export (1x, PNG, Export button). Text layer selected (click in layers list or canvas): right panel becomes Text with Position (align icons, X Y, rotation), Layout (resizing, W H), Appearance (opacity, radius), Typography (font, weight, size, line height, letter spacing, align), Fill +. Selection on canvas shows only an outline and a size tag (66 x 18). Tool dock bottom centre
+- Canva (40 s, editor in the last 6 s): text selected gives a wide bar along the top of the canvas (font, - 16 +, colour A, B I U S, aA, align, list, spacing, transparency, Effects, Animate, Position, copy style) plus a small bar above the text (Ask Canva, rotate, lock, ...). Left panel stays the library (Uploads)
+- Adobe Express (57 s): home, Get started size picker (Custom size, Square, Landscape, Portrait), empty editor with a small floating bar above the page (Edit page, Resize) when nothing is selected; recording ends on a loading screen
