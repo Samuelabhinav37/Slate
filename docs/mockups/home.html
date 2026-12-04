@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Slate mockup: home</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:UI;src:url(../../fonts/inter-latin-wght-normal.woff2);font-weight:100 900}
+@font-face{font-family:UIMono;src:url(../../fonts/jetbrains-mono-latin.woff2)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0c0c0e;--rail:#08080a;--pn:#121215;--pn2:#18181c;--pn3:#202026;--ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.12);--ln3:rgba(255,255,255,.22);--tx:#f2f2f3;--dim:#9a9aa2;--faint:#76767f;--hi:#f4f4f5}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:13px/1.4 UI,system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.mono{font-family:UIMono,monospace;font-size:11.5px}
+/* rail */
+.rail{position:sticky;top:0;height:100vh;background:var(--rail);border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:4px}
+.logo{width:36px;height:36px;border-radius:9px;background:#f4f4f5;color:#0b0b0c;display:grid;place-items:center;font-weight:800;margin-bottom:12px}
+.new{width:40px;height:40px;border-radius:12px;border:0;background:var(--hi);color:#0b0b0c;font-size:22px;line-height:1;margin-bottom:12px}
+.rail .it{width:60px;height:56px;border:0;background:none;border-radius:12px;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10.5px}
+.rail .it svg{width:20px;height:20px}
+.rail .it:hover{color:var(--dim);background:rgba(255,255,255,.03)}
+.rail .it.on{color:var(--tx);background:rgba(255,255,255,.08)}
+.rail .grow{flex:1}
+/* page */
+main{padding:0 48px 64px;max-width:1440px;width:100%;margin:0 auto}
+.top{height:64px;display:flex;align-items:center;gap:12px}
+.top .sp{flex:1}
+.search{width:320px;height:36px;border:1px solid var(--ln2);background:var(--pn);border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--faint)}
+.search input{border:0;background:none;outline:0;flex:1}
+.av{width:32px;height:32px;border-radius:50%;background:var(--pn3);display:grid;place-items:center;color:var(--dim);font-size:12px}
+/* hero */
+.hero{padding:56px 0 40px;display:grid;justify-items:center;gap:20px}
+.hero h1{margin:0;font-size:36px;font-weight:550;letter-spacing:-.02em}
+.ask{width:min(720px,100%);background:var(--pn);border:1px solid var(--ln2);border-radius:16px;padding:16px 16px 12px}
+.ask textarea{width:100%;border:0;background:none;outline:0;resize:none;font-size:16px;min-height:52px}
+.ask textarea::placeholder{color:var(--faint)}
+.ask .row{display:flex;align-items:center;gap:8px}
+.ask .row .sp{flex:1}
+.q{height:32px;padding:0 12px;border:1px solid var(--ln2);background:none;border-radius:8px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.q:hover{color:var(--tx);border-color:var(--ln3)}
+.pri{height:32px;padding:0 16px;border:0;background:var(--hi);color:#0b0b0c;border-radius:8px;font-weight:600}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{height:28px;padding:0 12px;border:1px solid var(--ln);background:none;border-radius:14px;color:var(--dim)}
+.chip:hover{color:var(--tx);border-color:var(--ln2)}
+/* sizes: each tile draws its real shape */
+.sizes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.sz{width:104px;border:0;background:none;padding:0;display:grid;justify-items:center;gap:8px;color:var(--dim)}
+.sz .box{width:104px;height:80px;border-radius:12px;background:var(--pn);border:1px solid var(--ln);display:grid;place-items:center}
+.sz .box i{display:block;border:1.5px solid var(--dim);border-radius:3px}
+.sz:hover .box{background:var(--pn2);border-color:var(--ln2)}.sz:hover{color:var(--tx)}.sz:hover .box i{border-color:var(--tx)}
+.sz small{display:block;color:var(--faint);margin-top:-6px}
+/* sections */
+section{margin-top:40px}
+h2{font-size:17px;font-weight:550;margin:0 0 16px;display:flex;align-items:center}
+h2 a{margin-left:auto;font-size:13px;font-weight:400;color:var(--dim);text-decoration:none}
+h2 a:hover{color:var(--tx)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:24px 20px}
+.card{position:relative;cursor:pointer}
+.th{position:relative;aspect-ratio:1200/630;border-radius:10px;overflow:hidden;background:var(--pn);border:1px solid var(--ln)}
+.th.sq{aspect-ratio:1}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .t{position:absolute;left:8%;bottom:12%;right:8%;font-weight:800;font-size:15px;line-height:1.05;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.th .t.bar span{background:#f3f0e8;color:#111;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 4px;text-shadow:none}
+.card:hover .th{border-color:var(--ln3)}
+.name{margin-top:10px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{color:var(--faint);font-size:12px;margin-top:2px}
+.more{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:8px;border:0;background:rgba(12,12,14,.8);color:var(--tx);opacity:0}
+.card:hover .more,.more:focus{opacity:1}
+.menu{position:absolute;top:40px;right:8px;z-index:5;width:180px;background:var(--pn2);border:1px solid var(--ln2);border-radius:10px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.5);display:none}
+.menu.on{display:block}
+.menu button{display:block;width:100%;height:30px;text-align:left;padding:0 10px;border:0;background:none;border-radius:6px}
+.menu button:hover{background:rgba(255,255,255,.06)}
+.menu hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
+.menu .del{color:#ff8a8a}
+/* looks row */
+.row4{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.lk .th{aspect-ratio:1200/630}
+.lk .name{font-weight:400;color:var(--dim)}
+.legend{position:fixed;right:16px;bottom:16px;width:280px;background:var(--pn2);border:1px solid var(--ln2);border-radius:10px;padding:10px 12px;color:var(--dim);font-size:12px;line-height:1.5}
+.legend b{display:block;color:var(--tx);margin-bottom:2px}
+/* size picker */
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:9}
+.dlg.on{display:grid}
+.dlg .in{width:min(880px,92vw);max-height:80vh;overflow:auto;background:var(--pn);border:1px solid var(--ln2);border-radius:16px;display:grid;grid-template-columns:200px 1fr}
+.dlg nav{padding:20px 12px;border-right:1px solid var(--ln);display:grid;align-content:start;gap:2px}
+.dlg nav button{height:32px;text-align:left;padding:0 12px;border:0;background:none;border-radius:8px;color:var(--dim)}
+.dlg nav button.on{background:rgba(255,255,255,.08);color:var(--tx)}
+.dlg .list{padding:20px 24px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-content:start}
+.dlg h3{grid-column:1/-1;margin:0 0 4px;font-size:15px;font-weight:550;display:flex}
+.dlg h3 button{margin-left:auto;border:0;background:none;color:var(--dim);font-size:18px}
+.custom{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--ln);color:var(--dim)}
+.custom input{width:88px;height:32px;border:1px solid var(--ln2);background:var(--pn2);border-radius:8px;padding:0 10px}
+</style></head>
+<body>
+<nav class="rail" aria-label="Main">
+  <div class="logo">S</div>
+  <button class="new" aria-label="New cover" id="newBtn">+</button>
+  <button class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11l8-7 8 7v9H4z"/></svg>Home</button>
+  <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h7l2 2h9v10H3z"/></svg>Projects</button>
+  <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Looks</button>
+  <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg>Photos</button>
+  <div class="grow"></div>
+  <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</button>
+</nav>
+
+<main>
+  <div class="top"><div class="sp"></div>
+    <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="Search your covers"></label>
+    <div class="av">S</div>
+  </div>
+
+  <div class="hero">
+    <h1>What is your post about</h1>
+    <div class="ask">
+      <textarea placeholder="A topic, a title, or paste a few lines from your post"></textarea>
+      <div class="row">
+        <button class="q"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg>Add my photo</button>
+        <button class="q" id="sizeBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg>Share image</button>
+        <div class="sp"></div>
+        <button class="pri">Start</button>
+      </div>
+    </div>
+    <div class="chips"><button class="chip">Medieval firewall</button><button class="chip">Password managers</button><button class="chip">Zero trust</button><button class="chip">Castle history</button></div>
+    <div class="sizes" id="sizes"></div>
+  </div>
+
+  <section>
+    <h2>Recent<a href="#">See all</a></h2>
+    <div class="grid" id="recent"></div>
+  </section>
+
+  <section>
+    <h2>Looks for you<a href="#">See all 30</a></h2>
+    <div class="row4" id="looks"></div>
+  </section>
+</main>
+
+<div class="dlg" id="dlg"><div class="in">
+  <nav><button class="on">Blog post</button><button>Social post</button><button>Dev platforms</button><button>Newsletter</button><button>Video</button><button>App or store</button><button>Print</button></nav>
+  <div class="list" id="dlist"></div>
+</div></div>
+
+<div class="legend"><b>Home mockup</b>Topic box first, sizes drawn at their real shape, recent covers, then looks picked from what you liked. Hover a cover for its menu. Click Custom size or the size button for the full list</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const box = (w, h, m = 44) => { const k = m / Math.max(w, h); return `<i style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></i>`; };
+const SZ = [['Share image', 1200, 630], ['Blog header', 2400, 1000], ['Instagram', 1080, 1350], ['Square', 1080, 1080], ['Story', 1080, 1920], ['YouTube', 1280, 720], ['Email banner', 1200, 400], ['Custom size', 0, 0]];
+$('#sizes').innerHTML = SZ.map(([n, w, h]) => `<button class="sz"><span class="box">${w ? box(w, h) : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'}</span>${n}${w ? `<small class="mono">${w} × ${h}</small>` : '<small>&nbsp;</small>'}</button>`).join('');
+$('#sizes').lastElementChild.onclick = $('#sizeBtn').onclick = () => $('#dlg').classList.add('on');
+$('#dlg').onclick = e => { if (e.target.id === 'dlg') e.target.classList.remove('on'); };
+const BLOG = [['Desktop header', 2400, 1000], ['Mobile header', 1080, 1350], ['Post card', 800, 450], ['Share image', 1200, 630]];
+$('#dlist').innerHTML = `<h3>Blog post<button aria-label="Close" onclick="document.getElementById('dlg').classList.remove('on')">×</button></h3>` + BLOG.map(([n, w, h]) => `<button class="sz" style="width:auto"><span class="box" style="width:100%;height:120px">${box(w, h, 80)}</span>${n}<small class="mono">${w} × ${h}</small></button>`).join('') + `<div class="custom">Custom<input value="1200" aria-label="Width"> × <input value="630" aria-label="Height"> px<div style="flex:1"></div><button class="pri">Make</button></div>`;
+
+const F = ['grayscale(1) contrast(1.2)', 'sepia(.6) contrast(1.1)', 'grayscale(1) contrast(2.2) brightness(1.2)', 'hue-rotate(180deg) saturate(.6)', 'none', 'grayscale(1) brightness(.7)'];
+const REC = [['Medieval Firewall and Moats Rules', 'Share image', 'Edited 2 hours ago', 0, 1], ['Password managers, a field guide', 'Blog header', 'Edited yesterday', 1, 0], ['Zero trust in plain words', 'Instagram', 'Edited 3 days ago', 3, 1], ['The castle and the network', 'Share image', 'Edited last week', 2, 0], ['Why moats worked', 'YouTube', 'Edited last week', 5, 1]];
+$('#recent').innerHTML = REC.map(([t, s, e, f, bar]) => `<div class="card" tabindex="0"><div class="th"><img src="assets/castle.jpg" alt="" style="filter:${F[f]}"><div class="t bar"><span>${t}</span></div></div>
+  <button class="more" aria-label="More">⋯</button>
+  <div class="menu"><button>Open</button><button>Duplicate</button><button>Rename</button><button>Make another size</button><button>Download</button><hr><button class="del">Delete</button></div>
+  <div class="name">${t}</div><div class="meta">${s}</div><div class="meta">${e}</div></div>`).join('');
+document.querySelectorAll('.more').forEach(b => b.onclick = e => { e.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== b.nextElementSibling && m.classList.remove('on')); b.nextElementSibling.classList.toggle('on'); });
+document.addEventListener('click', () => document.querySelectorAll('.menu').forEach(m => m.classList.remove('on')));
+const LK = ['Film streaks', 'Halftone', 'Woodcut', 'Drafting', 'Quiet mono', 'Typewriter'];
+$('#looks').innerHTML = LK.map((n, i) => `<div class="card lk"><div class="th"><img src="assets/castle.jpg" alt="" style="filter:${F[[0, 2, 1, 3, 5, 4][i]]}"><div class="t bar" style="font-size:12px"><span>Your title here</span></div></div><div class="name">${n}</div></div>`).join('');
+</script>
+</body></html>
