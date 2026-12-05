@@ -1,5 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Slate mockup: home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=general-sans@400,500,600&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:UI;src:url(../../fonts/inter-latin-wght-normal.woff2);font-weight:100 900}
@@ -7,7 +10,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#0c0c0e;--rail:#08080a;--pn:#121215;--pn2:#18181c;--pn3:#202026;--ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.12);--ln3:rgba(255,255,255,.22);--tx:#f2f2f3;--dim:#9a9aa2;--faint:#76767f;--hi:#f4f4f5}
 html,body{margin:0}body{min-height:100vh}
-body{background:var(--bg);color:var(--tx);font:13px/1.4 UI,system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr;-webkit-font-smoothing:antialiased}
+body{--ff:UI;background:var(--bg);color:var(--tx);font:13px/1.4 var(--ff),system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .mono{font-family:UIMono,monospace;font-size:11.5px}
 /* rail */
@@ -39,8 +42,8 @@ main{padding:0 48px 64px;max-width:1440px;width:100%;margin:0 auto}
 .avm hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
 .top{transition:none}
 /* hero */
-.hero{padding:56px 0 40px;display:grid;justify-items:center;gap:20px}
-.hero h1{margin:0;font-size:36px;font-weight:550;letter-spacing:-.02em}
+.hero{padding:96px 0 56px;display:grid;justify-items:center;gap:28px}
+.hero h1{margin:0;font-size:44px;font-weight:550;letter-spacing:-.025em;line-height:1.1;text-align:center}
 .ask{width:min(720px,100%);background:var(--pn);border:1px solid var(--ln2);border-radius:16px;padding:16px 16px 12px}
 .ask textarea{width:100%;border:0;background:none;outline:0;resize:none;font-size:16px;min-height:52px}
 .ask textarea::placeholder{color:var(--faint)}
@@ -52,6 +55,38 @@ main{padding:0 48px 64px;max-width:1440px;width:100%;margin:0 auto}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .chip{height:28px;padding:0 12px;border:1px solid var(--ln);background:none;border-radius:14px;color:var(--dim)}
 .chip:hover{color:var(--tx);border-color:var(--ln2)}
+/* size cards: a small scene of where the cover ends up */
+.uses{max-width:1120px;margin:0 auto}
+.ugrid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px 20px}
+.use{border:0;background:none;padding:0;text-align:left;color:var(--tx)}
+.use .sc{height:168px;border-radius:14px;background:var(--pn);border:1px solid var(--ln);display:grid;place-items:center;overflow:hidden;transition:background .15s,border-color .15s}
+.use:hover .sc{background:var(--pn2);border-color:var(--ln2)}
+.use:hover .sc>*{transform:translateY(-3px)}
+.use .sc>*{transition:transform .2s}
+.use b{display:block;font-weight:500;margin-top:12px;font-size:14px}
+.use small{display:block;color:var(--faint);margin-top:2px}
+.ph{background:url(assets/castle.jpg) center/cover;filter:grayscale(1) contrast(1.15)}
+.ph::after{content:'';display:block}
+.ln{height:5px;border-radius:3px;background:var(--ln3)}
+/* link preview */
+.lp{width:200px;border-radius:8px;background:var(--pn3);overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.lp .ph{height:105px}.lp .tx{padding:8px 10px;display:grid;gap:5px}
+/* browser */
+.br{width:220px;border-radius:8px;background:var(--pn3);overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.br .bar{height:16px;display:flex;gap:4px;align-items:center;padding:0 7px}.br .bar i{width:5px;height:5px;border-radius:50%;background:var(--ln3)}
+.br .ph{height:92px}.br .tx{padding:8px 10px;display:grid;gap:5px}
+/* phone */
+.pn{width:84px;height:150px;border-radius:14px;background:var(--pn3);padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.4);display:grid;gap:5px;align-content:start;margin-top:30px}
+.pn .ph{border-radius:4px}.pn.ig .ph{height:96px}.pn.sq .ph{height:72px}
+.pn.st{height:150px;margin-top:0}.pn.st .ph{height:138px;border-radius:9px}
+/* video */
+.vd{width:212px;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4);background:var(--pn3)}
+.vd .ph{height:119px;display:grid;place-items:center}.vd .ph::after{width:34px;height:24px;border-radius:7px;background:rgba(12,12,14,.75) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 10%27%3E%3Cpath d=%27M3 2l5 3-5 3z%27 fill=%27white%27/%3E%3C/svg%3E") center/12px no-repeat}
+.use .sc{height:152px}
+.vd .tx{padding:7px 9px;display:grid;gap:5px}
+/* email */
+.em{width:180px;border-radius:8px;background:var(--pn3);padding:10px;box-shadow:0 6px 20px rgba(0,0,0,.4);display:grid;gap:6px;margin-top:34px}
+.em .ph{height:58px;border-radius:4px}
 /* sizes: each tile draws its real shape */
 .sizes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px}
 .sz{width:104px;border:0;background:none;padding:0;display:grid;justify-items:center;gap:8px;color:var(--dim)}
@@ -94,6 +129,9 @@ h2 a:hover{color:var(--tx)}
 .sort:hover{color:var(--tx);background:rgba(255,255,255,.04)}
 .pt{font-size:28px;font-weight:550;letter-spacing:-.01em;margin:24px 0 20px}
 .bar2{margin-bottom:24px}
+.fonts{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+.fonts button{height:26px;padding:0 8px;border:1px solid var(--ln2);background:none;border-radius:6px;color:var(--dim);font-size:12px}
+.fonts button.on{background:var(--hi);color:#0b0b0c;border-color:var(--hi)}
 /* looks row */
 .row4{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .lk .th{aspect-ratio:1200/630}
@@ -134,7 +172,7 @@ h2 a:hover{color:var(--tx)}
 
   <div id="vHome">
   <div class="hero">
-    <h1>What is your post about</h1>
+    <h1>Make a cover for your next post</h1>
     <div class="ask">
       <textarea placeholder="A topic, a title, or paste a few lines from your post"></textarea>
       <div class="row">
@@ -144,9 +182,8 @@ h2 a:hover{color:var(--tx)}
         <button class="pri">Start</button>
       </div>
     </div>
-    <div class="chips"><button class="chip">Medieval firewall</button><button class="chip">Password managers</button><button class="chip">Zero trust</button><button class="chip">Castle history</button></div>
-    <div class="sizes" id="sizes"></div>
-  </div>
+    </div>
+  <section class="uses"><h2>Start with a size<a href="#" id="allSizes">All sizes</a></h2><div class="ugrid" id="sizes"></div></section>
 
   </div>
   <div id="vDesigns" hidden>
@@ -161,14 +198,25 @@ h2 a:hover{color:var(--tx)}
   <div class="list" id="dlist"></div>
 </div></div>
 
-<div class="legend"><b>Home mockup</b>Topic box first, sizes drawn at their real shape, nothing else. Designs on the left opens every cover you made, each in its real shape. Search top right (Ctrl K). Click the round icon for the account menu. Custom size opens the full list</div>
+<div class="legend"><b>Font</b><div class="fonts"><button data-f="UI" class="on">Inter</button><button data-f="Geist">Geist</button><button data-f="Satoshi">Satoshi</button><button data-f="General Sans">General Sans</button><button data-f="Instrument Sans">Instrument Sans</button></div>Pick a font above to see the whole page in it</div>
 
 <script>
 const $ = s => document.querySelector(s);
 const box = (w, h, m = 44) => { const k = m / Math.max(w, h); return `<i style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></i>`; };
-const SZ = [['Share image', 1200, 630], ['Blog header', 2400, 1000], ['Instagram', 1080, 1350], ['Square', 1080, 1080], ['Story', 1080, 1920], ['YouTube', 1280, 720], ['Email banner', 1200, 400], ['Custom size', 0, 0]];
-$('#sizes').innerHTML = SZ.map(([n, w, h]) => `<button class="sz"><span class="box">${w ? box(w, h) : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'}</span>${n}${w ? `<small class="mono">${w} × ${h}</small>` : '<small>&nbsp;</small>'}</button>`).join('');
-$('#sizes').lastElementChild.onclick = $('#sizeBtn').onclick = () => $('#dlg').classList.add('on');
+document.querySelectorAll('.fonts button').forEach(b => { b.style.fontFamily = `'${b.dataset.f}'`; b.onclick = () => { document.body.style.setProperty('--ff', `'${b.dataset.f}'`); document.querySelectorAll('.fonts button').forEach(x => x.classList.toggle('on', x === b)); }; });
+const L2 = '<span class="ln" style="width:80%"></span><span class="ln" style="width:50%"></span>';
+const USE = [
+  ['Share image', '1200 × 630', `<div class="lp"><div class="ph"></div><div class="tx">${L2}</div></div>`],
+  ['Blog header', '2400 × 1000', `<div class="br"><div class="bar"><i></i><i></i><i></i></div><div class="ph"></div><div class="tx">${L2}</div></div>`],
+  ['Instagram post', '1080 × 1350', `<div class="pn ig"><div class="ph"></div>${L2}</div>`],
+  ['Story', '1080 × 1920', `<div class="pn st"><div class="ph"></div></div>`],
+  ['YouTube thumbnail', '1280 × 720', `<div class="vd"><div class="ph"></div><div class="tx">${L2}</div></div>`],
+  ['Square post', '1080 × 1080', `<div class="pn sq"><div class="ph"></div>${L2}</div>`],
+  ['Email banner', '1200 × 400', `<div class="em"><div class="ph"></div>${L2}<span class="ln" style="width:65%"></span></div>`],
+  ['Custom size', 'Any width and height', '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="1.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'],
+];
+$('#sizes').innerHTML = USE.map(([n, d, sc]) => `<button class="use"><span class="sc">${sc}</span><b>${n}</b><small class="mono">${d}</small></button>`).join('');
+$('#sizes').lastElementChild.onclick = $('#allSizes').onclick = $('#sizeBtn').onclick = () => $('#dlg').classList.add('on');
 $('#dlg').onclick = e => { if (e.target.id === 'dlg') e.target.classList.remove('on'); };
 const BLOG = [['Desktop header', 2400, 1000], ['Mobile header', 1080, 1350], ['Post card', 800, 450], ['Share image', 1200, 630]];
 $('#dlist').innerHTML = `<h3>Blog post<button aria-label="Close" onclick="document.getElementById('dlg').classList.remove('on')">×</button></h3>` + BLOG.map(([n, w, h]) => `<button class="sz" style="width:auto"><span class="box" style="width:100%;height:120px">${box(w, h, 80)}</span>${n}<small class="mono">${w} × ${h}</small></button>`).join('') + `<div class="custom">Custom<input value="1200" aria-label="Width"> × <input value="630" aria-label="Height"> px<div style="flex:1"></div><button class="pri">Make</button></div>`;
