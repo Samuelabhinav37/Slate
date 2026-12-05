@@ -1631,6 +1631,8 @@ window.slate = {
   undo: () => { undo(); return true; },
   shuffle: kind => { shuffle(kind || 'A'); return window.slate.get(); },
   ideas: (title, m = []) => ideas(title || R.title, m).map(fromIdea),
+  // one size of the cover as a JPEG data URL, laid out by the linked-size rules (for previews of every size)
+  image: async (id, scale = .5) => { const b = await blobOf('jpg', scale, sizeOf(id, R.customSize)); return new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); },
   snapshot: async (scale = .5) => { const b = await blobOf('jpg', scale); return new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); },
   options: () => ({ sizes: Object.fromEntries(Object.entries(SIZES).map(([k, s]) => [k, `${s.name} ${s.w}x${s.h}`])), styles: STYLE_GROUPS, themes: Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, t.name])), icons: Object.keys(ICONS), effects: ['none', ...FX], photoEffects: TREATMENTS, fonts: Object.keys(FONTS), blends: BLENDS.map(b => b[0]) }),
   frontMatter, altText, shareLink,
