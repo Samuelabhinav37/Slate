@@ -74,6 +74,53 @@ function build() {
     description: 'Undo the last change.',
     inputSchema: z.object({}),
   }, async () => { await call('undo'); return { content: [await shot()] }; });
+
+  /* the board: a shared mood board of designs, images, pins and notes */
+  const img = url => ({ type: 'image', data: url.split(',')[1], mimeType: 'image/jpeg' });
+  s.registerTool('slate_board_read', {
+    description: 'Read the Slate board: every design (id, title, sizes, font, colours, icon, look) and everything the person collected (images with their colours, notes, text). Start here to learn their taste before making something.',
+    inputSchema: z.object({}),
+  }, async () => text(await call('boardRead')));
+  s.registerTool('slate_board_image', {
+    description: 'Look at an image the person put on the board (by item id from slate_board_read).',
+    inputSchema: z.object({ id: z.string() }),
+  }, async ({ id }) => { const u = await call('boardImage', id); return u ? { content: [img(u)] } : text('That item has no image'); });
+  s.registerTool('slate_board_find', {
+    description: 'Search open-licence photos (Wikimedia Commons) and add the best few to the board under a label. Use when the person asks you to find something; otherwise reuse what is already on the board.',
+    inputSchema: z.object({ query: z.string(), count: z.number().int().min(1).max(12).optional() }),
+  }, async ({ query, count }) => text({ added: await call('boardFind', query, count || 6) }));
+  s.registerTool('slate_board_add_image', {
+    description: 'Add an image to the board from a URL.',
+    inputSchema: z.object({ url: z.string().url(), title: z.string().optional() }),
+  }, async ({ url, title }) => text({ id: await call('boardAddImage', url, title || '') }));
+  s.registerTool('slate_board_note', {
+    description: 'Leave a sticky note on the board, for example why you made a choice.',
+    inputSchema: z.object({ text: z.string(), color: z.enum(['', 'pink', 'blue', 'mint']).optional() }),
+  }, async ({ text: t, color }) => text({ id: await call('boardNote', t, color || '') }));
+  s.registerTool('slate_looks', {
+    description: 'List the named looks a design can start from.',
+    inputSchema: z.object({}),
+  }, async () => text(await call('looks')));
+  s.registerTool('slate_design_new', {
+    description: 'Make a new design on the board. sizes are size ids from slate_options (e.g. blog-header, social-ig, social-story). Start from a look id, or copy the style of an existing design with "from", then refine with "recipe" (a partial recipe like in slate_change). "photo" is a board image id to use. Returns the id and a picture.',
+    inputSchema: z.object({ title: z.string(), sizes: z.array(z.string()).min(1), look: z.string().optional(), from: z.string().optional().describe('Design id whose style to reuse'), recipe: z.record(z.string(), z.any()).optional(), photo: z.string().optional(), near: z.string().optional().describe('Board item id to place it beside') }),
+  }, async o => { const id = await call('designNew', o); return { content: [{ type: 'text', text: JSON.stringify({ id }) }, img(await call('designImage', id))] }; });
+  s.registerTool('slate_design_get', {
+    description: 'Read one design on the board as a full recipe.',
+    inputSchema: z.object({ id: z.string() }),
+  }, async ({ id }) => text(await call('designGet', id)));
+  s.registerTool('slate_design_change', {
+    description: 'Change a design on the board by merging a partial recipe. All its sizes follow. Returns a picture.',
+    inputSchema: z.object({ id: z.string(), patch: z.record(z.string(), z.any()), label: z.string().optional() }),
+  }, async ({ id, patch, label }) => { await call('designChange', id, patch, label); return { content: [img(await call('designImage', id))] }; });
+  s.registerTool('slate_design_photo', {
+    description: 'Put a board image into a design as its main photo.',
+    inputSchema: z.object({ id: z.string(), image: z.string().describe('Board image item id') }),
+  }, async ({ id, image }) => { await call('designPhoto', id, image); return { content: [img(await call('designImage', id))] }; });
+  s.registerTool('slate_design_image', {
+    description: 'See a design at one of its sizes.',
+    inputSchema: z.object({ id: z.string(), size: z.string().optional() }),
+  }, async ({ id, size }) => ({ content: [img(await call('designImage', id, size))] }));
   return s;
 }
 

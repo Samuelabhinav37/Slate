@@ -1,7 +1,8 @@
 // Connects this page to the Slate MCP server on your computer, when you allow it.
 // Off by default; turn on in Settings, or open Slate with ?connect.
 const PORT = 7457, KEY = 'slate:connect';
-const METHODS = ['get', 'set', 'patch', 'undo', 'shuffle', 'ideas', 'snapshot', 'options'];
+const METHODS = ['get', 'set', 'patch', 'undo', 'shuffle', 'ideas', 'snapshot', 'options', 'image', 'looks',
+  'boardRead', 'boardNote', 'boardAddImage', 'boardFind', 'boardRemove', 'boardFocus', 'boardImage', 'designGet', 'designNew', 'designChange', 'designPhoto', 'designImage'];
 let ws = null, timer = 0;
 
 export const wanted = () => localStorage.getItem(KEY) === '1';

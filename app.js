@@ -11,6 +11,7 @@ import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
 import { LOOKS, FIELD_NOTES, strengthBase, setStrength } from './looks.js';
 import { openStart, photoTags } from './start.js';
 import { makeHome } from './home.js';
+import { makeBoard } from './board.js';
 import { NEW, itemBox, colourOf } from './items.js';
 import { hitTurned, snapMove, alignShift } from './edit.js';
 
@@ -169,11 +170,9 @@ function card(recipe, label, small, { w = 300, onPick, hover = true, onMore } = 
   return b;
 }
 // a recipe's fonts, loaded once; then() redraws whatever needed them
-function withFonts(r, then) {
-  const T = r?.text; if (!T) return;
-  const need = [...(T.on ? [[T.font, T.w || 600]] : []), ...(T.on && T.kicker ? [[T.kfont || 'Inter', 500]] : []), ...(r.items || []).filter(i => i.type === 'text').map(i => [i.font, i.w || 400])].filter(([f, w]) => !isReady(f, w));
-  if (need.length) Promise.all(need.map(([f, w]) => loadFont(f, w).catch(() => {}))).then(() => then());
-}
+const fontsOf = r => { const T = r?.text; if (!T) return []; return [...(T.on ? [[T.font, T.w || 600]] : []), ...(T.on && T.kicker ? [[T.kfont || 'Inter', 500]] : []), ...(r.items || []).filter(i => i.type === 'text').map(i => [i.font, i.w || 400])].filter(([f, w]) => !isReady(f, w)); };
+const loadFonts = need => Promise.all(need.map(([f, w]) => loadFont(f, w).catch(() => {})));
+function withFonts(r, then) { const need = fontsOf(r); if (need.length) loadFonts(need).then(() => then()); }
 const lite = r => ({ ...r, finish: { ...r.finish, grain: 0, paper: 0 } });
 
 /* ---------- controls (shared by panels and popovers) ---------- */
@@ -1414,6 +1413,7 @@ $('slateBtn').onclick = e => {
   const b = e.currentTarget; if (!$('slateMenu').hidden) return closeMenus();
   menu('slateMenu', b, [
     { label: 'Home', fn: () => goHome() },
+    { label: 'Board', fn: () => showBoard() },
     { label: 'New cover', fn: () => goHome() },
     { label: 'Open project', fn: openProject },
     { label: 'Save project', small: 'with photos', fn: saveProject },
@@ -1706,6 +1706,96 @@ const home = makeHome({ el, esc, USES, sizeOf, designs,
   rename(id, t) { const l = designs(), d = l.find(x => x.id === id); if (!d) return; d.title = d.r.title = t; store('slate:designs', l); if (id === curId) { R.title = t; savedJson = JSON.stringify(R); store('slate:current', R); } },
   remove(id) { store('slate:designs', designs().filter(x => x.id !== id)); if (id === curId) { curId = null; store('slate:curId', null); savedJson = JSON.stringify(R); } toast('Design deleted'); },
   settings() { home.hide(); setPanel('settings'); },
+  board: () => showBoard(),
+});
+
+/* ---------- Board: all designs live, plus the things collected for them ---------- */
+const designById = id => { const d = designs().find(x => x.id === id); return d && { ...d, r: id === curId ? R : normalize(d.r) }; };
+async function photosFor(r) { for (const p of r.photos || []) if (!assets[p.id]) { const b = await getPhoto(p.id); if (b) try { assets[p.id] = await createImageBitmap(b); } catch { /* unreadable */ } } }
+// any design at any size, laid out by the linked-size rules
+async function drawDesign(c, r, sizeId, w) {
+  const s = sizeOf(sizeId, r.customSize); await Promise.all([photosFor(r), loadFonts(fontsOf(r))]);
+  c.width = w; c.height = Math.round(w * s.h / s.w);
+  withSize(s, k => render(c.getContext('2d'), effective(r, sizeId), assets, { scale: k * w / s.w, thumb: w < 360 }));
+}
+// change a saved design; the open one goes through history so Undo works
+async function updateDesign(id, fn, label = 'Changed on the board') {
+  if (id === curId) { commit(label); R = fn(R) || R; fixSel(); refresh(true); clearTimeout(saveT); store('slate:current', R); saveDesign(); return; }
+  const l = designs(), d = l.find(x => x.id === id); if (!d) return;
+  const n = normalize(d.r); d.r = fn(n) || n; d.title = d.r.title; d.t = Date.now();
+  store('slate:designs', l);
+  const c = document.createElement('canvas'), s = sizeOf(d.size, d.r.customSize);
+  await drawDesign(c, d.r, d.size, s.w >= s.h ? 360 : Math.round(360 * s.w / s.h));
+  const l2 = designs(), d2 = l2.find(x => x.id === id); if (d2) { d2.thumb = c.toDataURL('image/jpeg', .8); store('slate:designs', l2); }
+}
+const LOOK_KEYS = ['theme', 'custom', 'bg', 'art', 'finish', 'texture', 'gl', 'decor', 'layout'];
+function copyPart(src, r, part) {
+  if (part === 'font' || part === 'style') Object.assign(r.text, { on: true, font: src.text.font, w: src.text.w, kfont: src.text.kfont, upper: src.text.upper, tracking: src.text.tracking });
+  if (part === 'colours') { r.theme = src.theme; r.custom = clone(src.custom); }
+  if (part === 'icon' || part === 'style') r.symbol = { ...r.symbol, icon: src.symbol.icon, on: src.symbol.on, stroke: src.symbol.stroke, glow: src.symbol.glow };
+  if (part === 'look' || part === 'style') { for (const k of LOOK_KEYS) r[k] = clone(src[k]); r.look = clone(src.look); r.photos.forEach((p, i) => { const q = src.photos[i] || src.photos[0]; if (q) Object.assign(p, { treat: q.treat, amount: q.amount, contrast: q.contrast, bw: q.bw, fade: q.fade }); }); }
+  return r;
+}
+function newDesign({ title = 'Untitled', sizes = [DEFAULT_SIZE], look, recipe, from } = {}) {
+  const base = from ? clone(designById(from).r) : normalize({ title });
+  base.title = title; base.sizes = sizes; base.master = sizes[0];
+  const L = look && LOOKS.find(x => x.id === look || x.name.toLowerCase() === String(look).toLowerCase());
+  let r = L ? lookRecipe(L, base) : base;
+  if (recipe) { r = normalize(deepMerge(r, clone({ ...recipe, photos: undefined }))); }
+  const id = newDesignId() + Math.random().toString(36).slice(2, 4);
+  store('slate:designs', [...designs(), { id, title, size: sizes[0], custom: r.customSize, t: Date.now(), thumb: '', r }]);
+  updateDesign(id, x => x);   // makes its Home thumbnail
+  return id;
+}
+async function addBoardPhoto(id, blob, credit = '') {
+    const bmp = await createImageBitmap(blob), pid = nextId++; assets[pid] = bmp; await putPhoto(pid, blob);
+    // the first photo is swapped, keeping where it sits and how it is treated
+    await updateDesign(id, r => { if (r.photos[0]) Object.assign(r.photos[0], { id: pid, aspect: bmp.height / bmp.width, credit, on: true }); else r.photos.push(photoEntry(pid, bmp, 0, credit)); return r; }, 'Added a photo from the board');
+}
+const bd = makeBoard({ el, esc, toast, USES, sizeOf, PAIRS, THEMES, ICONS, looks: LOOKS, loadFont, moodFrom, searchPhotos,
+  designs: () => designs().map(d => d.id === curId ? { ...d, r: R } : { ...d, r: normalize(d.r) }),
+  design: designById,
+  draw: drawDesign,
+  update: updateDesign,
+  copyPart,
+  lookName: id => LOOKS.find(L => L.id === id)?.name || '',
+  applyLook: (r, id) => lookRecipe(LOOKS.find(L => L.id === id), r),
+  styleOf: r => { const t = themeOf(r), icon = r.symbol.on && r.symbol.icon !== 'none' ? r.symbol.icon : ''; return { font: r.text.font, colours: [t.bg, t.bg2, t.line, t.acc], icon, iconPath: ICONS[icon] || '', look: lookOf(r)?.name || '' }; },
+  variations(id, sizeId) {
+    const d = designById(id), tried = d.r.look?.id;
+    return rankedLooks().filter(L => L.id !== tried).slice(0, 4).map(L => newDesign({ title: d.title, sizes: d.r.sizes, look: L.id, from: id }));
+  },
+  addPhoto: (id, blob, credit) => addBoardPhoto(id, blob, credit),
+  learn: (action, r) => learn(action, tagsOf(r)),
+  getBlob: k => k ? getPhoto(k) : null,
+  putBlob: (k, b) => putPhoto(k, b),
+  loadThumb: async p => (await fetch(p.thumb)).blob(),
+  open(id, sizeId) { bd.hide(); if (id !== curId) openDesign(id); else home.hide(); if (sizeId) { size = sizeId; refresh(true); } },
+  home: () => { bd.hide(); goHome(); },
+});
+function showBoard() { clearTimeout(saveT); store('slate:current', R); saveDesign(); home.hide(); bd.show(); }
+// the board for AI tools: read it, collect onto it, and make or change designs on it
+const onBoard = () => { if (!bd.open) showBoard(); return bd.data; };
+const dataUrl = b => new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); });
+Object.assign(window.slate, {
+  boardRead: () => onBoard().read(),
+  boardNote: (text, color) => onBoard().addNote(text, color),
+  boardAddImage: (url, title) => onBoard().addImageUrl(url, title),
+  boardFind: (q, n) => onBoard().find(q, n),
+  boardRemove: id => onBoard().remove(id),
+  boardFocus: id => onBoard().focus(id),
+  // an image collected on the board, small enough to look at
+  async boardImage(id) {
+    const b = await onBoard().image(id); if (!b) return null;
+    const bmp = await createImageBitmap(b), k = Math.min(1, 800 / Math.max(bmp.width, bmp.height)), c = new OffscreenCanvas(Math.round(bmp.width * k), Math.round(bmp.height * k));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return dataUrl(await c.convertToBlob({ type: 'image/jpeg', quality: .85 }));
+  },
+  designGet: id => clone(designById(id)?.r ?? null),
+  async designNew(o = {}) { const id = newDesign(o); const B = onBoard(); B.place(id, o.near); if (o.photo) { const b = await B.image(o.photo); if (b) await addBoardPhoto(id, b); } B.redraw(id); return id; },
+  async designChange(id, patch, label = 'AI changed the design') { await updateDesign(id, r => { const ph = r.photos; deepMerge(r, clone({ ...patch, photos: undefined })); r.photos = ph; if (patch.photos) patch.photos.forEach((q, i) => r.photos[i] && Object.assign(r.photos[i], q)); }, label); onBoard().redraw(id); return true; },
+  async designPhoto(id, boardImage) { const b = await onBoard().image(boardImage); if (!b) throw new Error('No such image on the board'); await addBoardPhoto(id, b); onBoard().redraw(id); return true; },
+  async designImage(id, sizeId, w = 900) { const d = designById(id); if (!d) throw new Error('No such design'); const c = document.createElement('canvas'); await drawDesign(c, d.r, sizeId || d.r.sizes[0], w); return c.toDataURL('image/jpeg', .85); },
+  looks: () => LOOKS.map(L => ({ id: L.id, name: L.name, tags: L.tags })),
 });
 
 const shared = start();
