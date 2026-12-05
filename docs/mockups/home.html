@@ -9,13 +9,13 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#0c0c0e;--rail:#08080a;--pn:#121215;--pn2:#18181c;--pn3:#202026;--ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.12);--ln3:rgba(255,255,255,.22);--tx:#f2f2f3;--dim:#9a9aa2;--faint:#76767f;--hi:#f4f4f5}
 html,body{margin:0}body{min-height:100vh}
-body{--ff:'Geist';background:var(--bg);color:var(--tx);font:13px/1.4 var(--ff),system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr;-webkit-font-smoothing:antialiased}
+body{--ff:'Geist';background:var(--bg);color:var(--tx);font:13px/1.4 var(--ff),system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr 340px;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .mono{font-family:UIMono,monospace;font-size:11.5px}
 /* rail */
-.rail{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:4px}
-.logo{margin-bottom:12px}.logo img{display:block;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
-.new{width:36px;height:36px;border-radius:50%;border:0;background:var(--hi);color:#0b0b0c;font-size:20px;line-height:1;margin-bottom:12px;transition:transform .15s}.new:hover{transform:scale(1.06)}
+.rail{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:16px 0 12px;gap:4px}
+.logo{margin-bottom:28px}.logo img{display:block;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.new{width:36px;height:36px;border-radius:50%;border:0;background:var(--hi);color:#0b0b0c;font-size:20px;line-height:1;margin-bottom:20px;transition:transform .15s}.new:hover{transform:scale(1.06)}
 .rail .it{width:60px;height:56px;border:0;background:none;border-radius:12px;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10.5px}
 .rail .it svg{width:20px;height:20px}
 .rail .it:hover{color:var(--dim);background:rgba(255,255,255,.03)}
@@ -157,6 +157,34 @@ h2 a:hover{color:var(--tx)}
 .dlg h3 button{margin-left:auto;border:0;background:none;color:var(--dim);font-size:18px}
 .custom{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--ln);color:var(--dim)}
 .custom input{width:88px;height:32px;border:1px solid var(--ln2);background:var(--pn2);border-radius:8px;padding:0 10px}
+/* chosen size, photo */
+.ic.on{color:var(--tx)}.ic.on svg{transform:translateY(-4px) scale(1.04)}
+.ic.on span{box-shadow:0 2px 0 var(--hi)}
+.q img{width:20px;height:20px;border-radius:4px;object-fit:cover}
+.q .x{margin-left:2px;opacity:.6;font-size:15px;line-height:1}
+/* Kai */
+body.kai-off{grid-template-columns:72px 1fr 0}
+.kai{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;overflow:hidden}
+body.kai-off .kai{visibility:hidden}
+.kai header{height:64px;display:flex;align-items:center;gap:10px;padding:0 16px 0 20px}
+.kai header img{width:28px;height:28px;object-fit:contain}
+.kai header b{font-weight:500;font-size:14px;flex:1}
+.kai header button{width:28px;height:28px;border:0;background:none;border-radius:8px;color:var(--faint);font-size:18px}
+.kai header button:hover{background:rgba(255,255,255,.06);color:var(--tx)}
+.log{flex:1;overflow:auto;padding:8px 20px 16px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:92%;line-height:1.5;font-size:13.5px}
+.m.k{color:var(--tx)}
+.m.u{align-self:flex-end;background:var(--pn3);padding:8px 12px;border-radius:14px 14px 4px 14px}
+.asks{display:grid;gap:2px;margin-top:4px}
+.asks button{border:0;background:none;text-align:left;padding:7px 10px;margin:0 -10px;border-radius:8px;color:var(--dim)}
+.asks button:hover{background:rgba(255,255,255,.05);color:var(--tx)}
+.kin{margin:0 16px 16px;display:flex;align-items:center;gap:8px;background:var(--pn2);border-radius:14px;padding:6px 6px 6px 14px}
+.kin input{flex:1;border:0;background:none;outline:0;min-width:0;height:28px}
+.kin input::placeholder{color:var(--faint)}
+.kin button{width:28px;height:28px;border:0;border-radius:50%;background:var(--hi);color:#0b0b0c;display:grid;place-items:center}
+.kaiBtn{position:fixed;right:20px;bottom:20px;width:52px;height:52px;border:0;border-radius:50%;background:var(--pn2);padding:8px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.kaiBtn img{width:100%;height:100%;object-fit:contain}
+body.kai-off .kaiBtn{display:block}
 </style></head>
 <body>
 <nav class="rail" aria-label="Main">
@@ -181,10 +209,10 @@ h2 a:hover{color:var(--tx)}
   <div class="hero">
     <h1>Make a cover for your next post</h1>
     <div class="ask">
-      <textarea placeholder="A topic, a title, or paste a few lines from your post"></textarea>
+      <textarea placeholder="Paste your post title, or a few lines from it"></textarea>
       <div class="row">
-        <button class="q"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg>Add my photo</button>
-        <button class="q" id="sizeBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg>Share image<svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="q" id="photoBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg><span id="photoLbl">Add photo</span></button><input type="file" id="photoIn" accept="image/*" hidden>
+        <button class="q" id="sizeBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg><span id="sizeLbl">Size</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
         <div class="sp"></div>
         <button class="go" aria-label="Start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </div>
@@ -205,7 +233,12 @@ h2 a:hover{color:var(--tx)}
   <div class="list" id="dlist"></div>
 </div></div>
 
-<div class="legend"><b>Home mockup</b>Geist type. Sizes as a row of small drawn objects, each its own colour. Designs on the left opens every cover you made</div>
+<aside class="kai" aria-label="Kai">
+  <header><img src="assets/kai.webp" alt=""><b>Kai</b><button id="kaiClose" aria-label="Close Kai">×</button></header>
+  <div class="log" id="log" aria-live="polite"></div>
+  <form class="kin" id="kin"><input id="kq" placeholder="Ask Kai" autocomplete="off"><button aria-label="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+</aside>
+<button class="kaiBtn" id="kaiOpen" aria-label="Open Kai"><img src="assets/kai.webp" alt=""></button>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -214,26 +247,83 @@ const G = (id, a, b, x2 = 1, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0
 const SH = '<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".35"/></filter>';
 const svg = (inner, defs = '') => `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs>${SH}${defs}</defs><g filter="url(#sh)">${inner}</g></svg>`;
 const USE = [
-  ['Share image', svg(`<rect x="7" y="13" width="50" height="40" rx="6" fill="#f4f4f7"/><path d="M7 19a6 6 0 0 1 6-6h38a6 6 0 0 1 6 6v17H7z" fill="url(#g1)"/><circle cx="45" cy="21" r="4" fill="#ffe27a"/><path d="M7 36l13-11 9 7 8-6 20 10z" fill="#ffffff" opacity=".55"/><rect x="12" y="41" width="30" height="3.5" rx="1.7" fill="#c9c9d3"/><rect x="12" y="47" width="20" height="3" rx="1.5" fill="#dedee6"/>`, G('g1', '#4aa8ff', '#7b61ff'))],
+  ['Link preview', svg(`<rect x="7" y="13" width="50" height="40" rx="6" fill="#f4f4f7"/><path d="M7 19a6 6 0 0 1 6-6h38a6 6 0 0 1 6 6v17H7z" fill="url(#g1)"/><circle cx="45" cy="21" r="4" fill="#ffe27a"/><path d="M7 36l13-11 9 7 8-6 20 10z" fill="#ffffff" opacity=".55"/><rect x="12" y="41" width="30" height="3.5" rx="1.7" fill="#c9c9d3"/><rect x="12" y="47" width="20" height="3" rx="1.5" fill="#dedee6"/>`, G('g1', '#4aa8ff', '#7b61ff'))],
   ['Blog header', svg(`<rect x="5" y="11" width="54" height="42" rx="6" fill="#ffffff"/><path d="M5 17a6 6 0 0 1 6-6h42a6 6 0 0 1 6 6v3H5z" fill="#ff8a3d"/><circle cx="11" cy="15.5" r="1.6" fill="#fff"/><circle cx="16" cy="15.5" r="1.6" fill="#fff"/><circle cx="21" cy="15.5" r="1.6" fill="#fff"/><rect x="10" y="24" width="44" height="14" rx="2.5" fill="url(#g2)"/><path d="M10 38l12-8 8 5 7-4 17 7z" fill="#fff" opacity=".5"/><rect x="10" y="42" width="34" height="3.5" rx="1.7" fill="#d4d4dc"/><rect x="10" y="48" width="24" height="3" rx="1.5" fill="#e4e4ea"/>`, G('g2', '#ffb347', '#ff6b3d', 1, 0))],
   ['Instagram post', svg(`<rect x="17" y="5" width="30" height="54" rx="7" fill="#f6f6f9"/><rect x="21" y="13" width="22" height="26" rx="3" fill="url(#g3)"/><circle cx="32" cy="26" r="6" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="38.5" cy="18" r="1.4" fill="#fff"/><rect x="21" y="43" width="16" height="3" rx="1.5" fill="#cfcfd8"/><rect x="21" y="49" width="11" height="3" rx="1.5" fill="#e0e0e7"/><rect x="28" y="8" width="8" height="2" rx="1" fill="#d9d9e0"/>`, G('g3', '#ffb03d', '#e8407a'))],
   ['Story', svg(`<rect x="19" y="4" width="26" height="56" rx="7" fill="url(#g4)"/><rect x="23" y="9" width="8" height="2" rx="1" fill="#fff"/><rect x="33" y="9" width="8" height="2" rx="1" fill="#fff" opacity=".5"/><circle cx="32" cy="30" r="7.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="32" cy="30" r="4.5" fill="#fff" opacity=".9"/><rect x="23" y="49" width="18" height="5" rx="2.5" fill="#fff" opacity=".35"/>`, G('g4', '#9b5cf6', '#ec4f8f', 0, 1))],
   ['YouTube thumbnail', svg(`<rect x="5" y="14" width="54" height="34" rx="9" fill="url(#g5)"/><path d="M27 23.5l12 7.5-12 7.5z" fill="#fff"/><rect x="11" y="52" width="42" height="3" rx="1.5" fill="#5a5a66"/><rect x="11" y="52" width="18" height="3" rx="1.5" fill="#ff4d4d"/>`, G('g5', '#ff5a4e', '#d92a2a'))],
   ['Square post', svg(`<rect x="10" y="10" width="44" height="44" rx="9" fill="url(#g6)"/><circle cx="41" cy="22" r="5" fill="#fff3a6"/><path d="M10 43l14-14 10 9 7-6 13 11v2a9 9 0 0 1-9 9H19a9 9 0 0 1-9-9z" fill="#fff" opacity=".55"/>`, G('g6', '#18c2a8', '#2f86ff'))],
-  ['Email banner', svg(`<rect x="7" y="18" width="50" height="34" rx="5" fill="#f5b333"/><rect x="13" y="9" width="38" height="30" rx="3" fill="#ffffff"/><rect x="16" y="12" width="32" height="10" rx="2" fill="url(#g7)"/><rect x="16" y="25" width="22" height="2.6" rx="1.3" fill="#d4d4dc"/><path d="M7 23l25 16 25-16v24a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5z" fill="#ffc94f"/><path d="M7 47l19-13M57 47L38 34" stroke="#e59e1a" stroke-width="1.5"/>`, G('g7', '#4aa8ff', '#18c2a8', 1, 0))],
+  ['Email header', svg(`<rect x="7" y="18" width="50" height="34" rx="5" fill="#f5b333"/><rect x="13" y="9" width="38" height="30" rx="3" fill="#ffffff"/><rect x="16" y="12" width="32" height="10" rx="2" fill="url(#g7)"/><rect x="16" y="25" width="22" height="2.6" rx="1.3" fill="#d4d4dc"/><path d="M7 23l25 16 25-16v24a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5z" fill="#ffc94f"/><path d="M7 47l19-13M57 47L38 34" stroke="#e59e1a" stroke-width="1.5"/>`, G('g7', '#4aa8ff', '#18c2a8', 1, 0))],
   ['Custom size', svg(`<rect x="9" y="9" width="46" height="46" rx="12" fill="#ebe7ff"/><path d="M21 27v-6h6M43 27v-6h-6M21 37v6h6M43 37v6h-6" fill="none" stroke="#6d4dff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`)],
 ];
 $('#sizes').innerHTML = USE.map(([n, ic]) => `<button class="ic">${ic}<span>${n}</span></button>`).join('');
-$('#sizes').lastElementChild.onclick = $('#allSizes').onclick = $('#sizeBtn').onclick = () => $('#dlg').classList.add('on');
+const openSizes = () => $('#dlg').classList.add('on');
+$('#allSizes').onclick = $('#sizeBtn').onclick = openSizes;
+
+// Kai: what it knows about each size, in its own short voice
+const TIP = {
+  'Link preview': 'This is the picture people see when you paste your link in LinkedIn, X, Slack or a chat. Some apps crop it to a square, so I keep your title near the middle',
+  'Blog header': 'Blog headers are wide. Phones cut off the sides, so I keep the title in the middle third',
+  'Instagram post': 'This is the tallest feed post Instagram allows. Your profile grid trims the top and bottom a little, so nothing important goes there',
+  'Story': 'In a story your name sits at the top and the reply bar at the bottom. I keep the words in the middle',
+  'YouTube thumbnail': 'Thumbnails show up tiny on phones. Three or four big words work best, and the video length covers the bottom right corner',
+  'Square post': 'Square works on almost every feed. A safe pick if you are not sure',
+  'Email header': 'Some email apps hide images until the reader allows them, so the email should still make sense without it',
+};
+const KNOW = [
+  [/size|which|where|platform/i, 'Tell me where the post is going and I will pick the size. A blog wants a Blog header and a Link preview. Instagram wants an Instagram post or a Story'],
+  [/good|tips?|better|look/i, 'A good cover has one idea. Short title, big type, one photo and plenty of quiet space around the words'],
+  [/photo|image|picture/i, 'Add your own photo with Add photo, or leave it to me and I will find one that fits your topic'],
+  [/font|type|text/i, 'Big titles read best in a bold sans. I keep it to one font and at most two sizes'],
+  [/colou?r/i, 'I take the colours from your photo so the title and the picture belong together'],
+];
+const say = (t, who = 'k') => { const m = document.createElement('div'); m.className = 'm ' + who; m.textContent = t; $('#log').append(m); $('#log').scrollTop = 1e9; return m; };
+say('Hi, I am Kai. Tell me what your post is about and I will help you pick a size and a look');
+const asks = document.createElement('div'); asks.className = 'asks';
+['Which size do I need', 'What makes a good cover', 'Can I use my own photo'].forEach(q => { const b = document.createElement('button'); b.textContent = q; b.onclick = () => ask(q); asks.append(b); });
+$('#log').append(asks);
+function ask(q) { say(q, 'u'); const hit = KNOW.find(([re]) => re.test(q)); setTimeout(() => say(hit ? hit[1] : 'That one is not in my memory yet. I know sizes, photos, fonts and colours best'), 350); }
+$('#kin').onsubmit = e => { e.preventDefault(); const q = $('#kq').value.trim(); if (q) { ask(q); $('#kq').value = ''; } };
+$('#kaiClose').onclick = () => document.body.classList.add('kai-off');
+$('#kaiOpen').onclick = () => document.body.classList.remove('kai-off');
+
+// size icons pick the size for the box above
+let size = '';
+document.querySelectorAll('#sizes .ic').forEach(b => b.onclick = () => {
+  const n = b.querySelector('span').textContent;
+  if (n === 'Custom size') return openSizes();
+  size = n; $('#sizeLbl').textContent = n;
+  document.querySelectorAll('#sizes .ic').forEach(x => x.classList.toggle('on', x === b));
+  document.body.classList.remove('kai-off'); say(TIP[n]);
+});
+
+// own photo
+$('#photoBtn').onclick = () => $('#photoIn').click();
+$('#photoIn').onchange = () => {
+  const f = $('#photoIn').files[0]; if (!f) return;
+  $('#photoLbl').innerHTML = `<img alt=""> <span></span><span class="x" role="button" aria-label="Remove photo">×</span>`;
+  $('#photoLbl img').src = URL.createObjectURL(f);
+  $('#photoLbl span').textContent = f.name.length > 18 ? f.name.slice(0, 16) + '…' : f.name;
+  $('#photoLbl .x').onclick = e => { e.stopPropagation(); $('#photoIn').value = ''; $('#photoLbl').textContent = 'Add photo'; };
+  say('Nice photo. I will keep your title away from the busiest part of it');
+};
+
+// start
+$('.go').onclick = () => {
+  const t = $('.ask textarea').value.trim();
+  document.body.classList.remove('kai-off');
+  if (!t) { $('.ask textarea').focus(); return say('Tell me what the post is about first, a title is enough'); }
+  say(`Making six looks for “${t.slice(0, 60)}” as a ${size || 'Link preview'}`);
+};
 $('#dlg').onclick = e => { if (e.target.id === 'dlg') e.target.classList.remove('on'); };
-const BLOG = [['Desktop header', 2400, 1000], ['Mobile header', 1080, 1350], ['Post card', 800, 450], ['Share image', 1200, 630]];
+const BLOG = [['Desktop header', 2400, 1000], ['Mobile header', 1080, 1350], ['Post card', 800, 450], ['Link preview', 1200, 630]];
 $('#dlist').innerHTML = `<h3>Blog post<button aria-label="Close" onclick="document.getElementById('dlg').classList.remove('on')">×</button></h3>` + BLOG.map(([n, w, h]) => `<button class="sz" style="width:auto"><span class="box" style="width:100%;height:120px">${box(w, h, 80)}</span>${n}<small class="mono">${w} × ${h}</small></button>`).join('') + `<div class="custom">Custom<input value="1200" aria-label="Width"> × <input value="630" aria-label="Height"> px<div style="flex:1"></div><button class="pri">Make</button></div>`;
 
 const F = ['grayscale(1) contrast(1.2)', 'sepia(.6) contrast(1.1)', 'grayscale(1) contrast(2.2) brightness(1.2)', 'hue-rotate(180deg) saturate(.6)', 'none', 'grayscale(1) brightness(.7)'];
 $('#avBtn').onclick = e => { e.stopPropagation(); $('#avm').classList.toggle('on'); };
 document.addEventListener('click', () => $('#avm').classList.remove('on'));
 addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'k') { e.preventDefault(); $('.search input').focus(); } });
-const D = [['Medieval Firewall and Moats Rules', 'Share image', 1200, 630, 'Edited 2 hours ago', 0], ['Password managers, a field guide', 'Blog header', 2400, 1000, 'Edited yesterday', 1], ['Zero trust in plain words', 'Instagram', 1080, 1350, 'Edited 3 days ago', 3], ['The castle and the network', 'Story', 1080, 1920, 'Edited last week', 2], ['Why moats worked', 'YouTube', 1280, 720, 'Edited last week', 5], ['Keys and gates', 'Square', 1080, 1080, 'Edited 2 weeks ago', 4]];
+const D = [['Medieval Firewall and Moats Rules', 'Link preview', 1200, 630, 'Edited 2 hours ago', 0], ['Password managers, a field guide', 'Blog header', 2400, 1000, 'Edited yesterday', 1], ['Zero trust in plain words', 'Instagram', 1080, 1350, 'Edited 3 days ago', 3], ['The castle and the network', 'Story', 1080, 1920, 'Edited last week', 2], ['Why moats worked', 'YouTube', 1280, 720, 'Edited last week', 5], ['Keys and gates', 'Square', 1080, 1080, 'Edited 2 weeks ago', 4]];
 $('#mine').innerHTML = D.map(([t, sz, w, h, e, f]) => `<div class="card" tabindex="0"><div class="tile"><div class="th" style="aspect-ratio:${w}/${h};${w / h >= 1.4 ? 'width:100%' : 'height:100%'}"><img src="assets/castle.jpg" alt="" style="filter:${F[f]}"><div class="t bar"><span>${t}</span></div></div></div>
   <button class="more" aria-label="More">⋯</button>
   <div class="menu"><button>Open</button><button>Duplicate</button><button>Rename</button><button>Make another size</button><button>Download</button><hr><button class="del">Delete</button></div>
