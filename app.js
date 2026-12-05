@@ -9,7 +9,7 @@ import { askAI, getKey, setKey } from './ai.js';
 import { PAIRS, fontList, loadFont, isReady, categoryOf } from './fonts.js';
 import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
 import { LOOKS, FIELD_NOTES, strengthBase, setStrength } from './looks.js';
-import { openStart, photoTags } from './start.js';
+import { openStart, photoTags, keywords as keywordsOf } from './start.js';
 import { makeHome } from './home.js';
 import { makeBoard } from './board.js';
 import { NEW, itemBox, colourOf } from './items.js';
@@ -1749,10 +1749,75 @@ function newDesign({ title = 'Untitled', sizes = [DEFAULT_SIZE], look, recipe, f
   const L = look && LOOKS.find(x => x.id === look || x.name.toLowerCase() === String(look).toLowerCase());
   let r = L ? lookRecipe(L, base) : base;
   if (recipe) { r = normalize(deepMerge(r, clone({ ...recipe, photos: undefined }))); }
+  return storeDesign(r);
+}
+/* ---------- sets: one idea -> a few styles, each made in every format the user picked ---------- */
+// each format has its own job: a YouTube thumbnail wins a click at a small size, a slide sits calmly behind a speaker
+const NUMBERISH = /^(\d+\w*|one|two|three|four|five|six|seven|eight|nine|ten|days?|weeks?|months?|years?|hours?|minutes?)$/i;
+const SMALL_WORDS = /^(the|a|an|of|to|and|in|on|for|my|i|is|at|with|how|why|what|it|this|that|from|by)$/i;
+export function shortTitle(t, n = 5) {
+  const w = t.trim().split(/\s+/); if (w.length <= n) return t.trim();
+  const head = t.split(/[:—–|]| - /)[0].trim(); if (head.split(/\s+/).length <= n) return head;
+  // only articles go: dropping more turns "How I packed for a week of rain" into "How packed week rain"
+  const lean = w.filter((x, i) => i === 0 || !/^(the|a|an)$/i.test(x));
+  return lean.length <= n ? lean.join(' ').replace(/[,;.:-]+$/, '') : t.trim();
+}
+const JOBS = {
+  'video-yt': (t, r) => ({ title: shortTitle(t, 5), text: { size: Math.min(1, r.text.size * 1.3) }, finish: { contrast: .22, sat: .12 } }),
+  'video-slide': () => ({ finish: { contrast: -.08, sat: -.06 } }),
+};
+function storeDesign(r) {
   const id = newDesignId() + Math.random().toString(36).slice(2, 4);
-  store('slate:designs', [...designs(), { id, title, size: sizes[0], custom: r.customSize, t: Date.now(), thumb: '', r }]);
+  store('slate:designs', [...designs(), { id, title: r.title, size: r.sizes[0], custom: r.customSize, t: Date.now(), thumb: '', r }]);
   updateDesign(id, x => x);   // makes its Home thumbnail
   return id;
+}
+async function photoFor(p) {
+  const blob = p.blob || await loadPhoto(p), bmp = await createImageBitmap(blob), pid = nextId++;
+  assets[pid] = bmp; await putPhoto(pid, blob); return photoEntry(pid, bmp, 0, p.credit || blob.credit || '');
+}
+// photos: [{ blob, credit }] from the user, or found for the topic; skip: look ids the set already has
+async function makeSet({ title, topic = title, sizes = ['video-yt', 'social-ig', 'social-story', 'video-slide'], photos = [], count = 3, skip = [], set = 'set' + Date.now().toString(36) }) {
+  // the best-liked look first, then each next one as unlike the ones picked as the top ten allow
+  const pool = rank(taste, LOOKS.filter(L => L.r.text?.on !== false), lookTags).filter(L => !skip.includes(L.id)).slice(0, 12), looks = pool.splice(0, 1);
+  while (looks.length < count && pool.length) {
+    const seen = new Set(looks.flatMap(lookTags)), score = L => lookTags(L).filter(t => seen.has(t)).length;
+    looks.push(pool.splice(pool.indexOf(pool.reduce((a, b) => score(b) < score(a) ? b : a)), 1)[0]);
+  }
+  let pics = photos;
+  if (!pics.length) try {
+    // the subject of a short title is usually its last words: "ten days walking the Scottish coast" -> "Scottish coast"
+    const w = topic.split(/\s+/).length > 8 ? keywordsOf(topic).split(' ') : topic.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(x => x && !SMALL_WORDS.test(x) && !NUMBERISH.test(x));
+    pics = await searchPhotos(w.slice(-3).join(' '));
+    if (pics.length < count && w.length > 2) pics.push(...await searchPhotos(w.slice(-2).join(' ')));
+    pics = pics.slice(0, count * 2);
+  } catch { pics = []; }
+  const wide = id => sizeOf(id).w / sizeOf(id).h >= 1.3, master = sizes.find(id => id !== 'video-yt' && wide(id)) || sizes[0], ids = [];
+  for (const [i, L] of looks.entries()) {
+    const from = normalize({ title, cat: topic.replace(/^\w/, c => c.toUpperCase()) });
+    Object.assign(from, { sizes, master });
+    for (let k = 0; k < pics.length; k++) {   // a photo that will not load is passed over
+      try { from.photos = [await photoFor(pics[(i + k) % pics.length])]; break; } catch { /* next one */ }
+    }
+    const r = lookRecipe(L, from);
+    r.nudge = {}; for (const id of sizes) if (id !== master && JOBS[id]) r.nudge[id] = JOBS[id](title, r);
+    if (JOBS[master]) deepMerge(r, JOBS[master](title, r));
+    r.set = set;
+    ids.push(storeDesign(r));
+  }
+  return { set, ids, looks: looks.map(L => L.id) };
+}
+async function zipDesign(id) {
+  const d = designById(id); if (!d) return;
+  const name = (d.r.title || 'cover').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cover', files = [];
+  for (const sid of d.r.sizes) {
+    const s = sizeOf(sid, d.r.customSize), c = document.createElement('canvas');
+    await drawDesign(c, d.r, sid, s.w);
+    files.push({ name: `${name}-${sid}-${s.w}x${s.h}.jpg`, data: await bytes(await new Promise(ok => c.toBlob(ok, 'image/jpeg', .92))) });
+  }
+  const cr = [...new Set(d.r.photos.filter(p => p.on && p.credit).map(p => p.credit))];
+  if (cr.length) files.push({ name: 'credits.txt', data: cr.join('\n') });
+  save(zip(files), name + '-covers.zip');
 }
 async function addBoardPhoto(id, blob, credit = '') {
     const bmp = await createImageBitmap(blob), pid = nextId++; assets[pid] = bmp; await putPhoto(pid, blob);
@@ -1785,7 +1850,8 @@ const bd = makeBoard({ partAt, partBox, textOf, NEW,
   draw: drawDesign,
   update: updateDesign,
   copyPart,
-  lookName: id => LOOKS.find(L => L.id === id)?.name || '',
+  lookName: id => [...LOOKS, ...FIELD_NOTES].find(L => L.id === id)?.name || '',
+  makeSet, zipDesign, tagsOf, loadPhoto,
   applyLook: (r, id) => lookRecipe(LOOKS.find(L => L.id === id), r),
   styleOf: r => { const t = themeOf(r), icon = r.symbol.on && r.symbol.icon !== 'none' ? r.symbol.icon : ''; return { font: r.text.font, colours: [t.bg, t.bg2, t.line, t.acc], icon, iconPath: ICONS[icon] || '', look: lookOf(r)?.name || '' }; },
   variations(id, sizeId) {
@@ -1818,6 +1884,9 @@ Object.assign(window.slate, {
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return dataUrl(await c.convertToBlob({ type: 'image/jpeg', quality: .85 }));
   },
   designGet: id => clone(designById(id)?.r ?? null),
+  // one idea -> count styles, each in every size; rows land on the board under the set's other rows
+  async makeSet(o = {}) { const B = onBoard(); return (await B.make(o)).map(it => it.design); },
+  designZip: id => zipDesign(id),
   async designNew(o = {}) { const id = newDesign(o); const B = onBoard(); B.place(id, o.near); if (o.photo) { const b = await B.image(o.photo); if (b) await addBoardPhoto(id, b); } B.redraw(id); return id; },
   async designChange(id, patch, label = 'AI changed the design') { await updateDesign(id, r => { const ph = r.photos; deepMerge(r, clone({ ...patch, photos: undefined })); r.photos = ph; if (patch.photos) patch.photos.forEach((q, i) => r.photos[i] && Object.assign(r.photos[i], q)); }, label); onBoard().redraw(id); return true; },
   async designPhoto(id, boardImage) { const b = await onBoard().image(boardImage); if (!b) throw new Error('No such image on the board'); await addBoardPhoto(id, b); onBoard().redraw(id); return true; },

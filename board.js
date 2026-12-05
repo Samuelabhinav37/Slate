@@ -8,6 +8,7 @@ const CELL = 24, MINZ = .08, MAXZ = 4;
 const KEY = 'slate:board';
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const FORMATS = [['video-yt', 'YouTube'], ['social-ig', 'Instagram'], ['social-story', 'Story'], ['video-slide', 'Slide']];
 
 export function makeBoard(api) {
   const { el, esc } = api;
@@ -21,7 +22,7 @@ export function makeBoard(api) {
   const box = el(`<div class="bd" hidden>
     <div class="bd-board"><div class="bd-world"></div></div><div class="bd-ui"></div>
     <div class="bd-top"><div class="bd-chip"><img src="icon.svg" width="30" height="30" alt=""><span class="crumb">Slate /</span><b>Board</b></div><div class="sp"></div>
-      <button class="bd-btn" data-home>Home</button><button class="bd-btn" data-blank>Blank cover</button><button class="bd-btn pri" data-new>New cover</button></div>
+      <button class="bd-btn" data-home>Home</button><button class="bd-btn" data-blank>Blank cover</button><button class="bd-btn" data-new>New cover</button><button class="bd-btn pri" data-make>Make covers</button></div>
     <div class="bd-nav"><div class="bd-mini" aria-label="Overview"></div><div class="bd-zoom"><button data-z="-" aria-label="Zoom out">−</button><button class="pct" data-z="fit" title="See everything (Shift+1)">100%</button><button data-z="+" aria-label="Zoom in">+</button></div></div>
     <div class="bd-strip" hidden></div>
     <div class="bd-tools" role="toolbar" aria-label="Tools">
@@ -30,9 +31,14 @@ export function makeBoard(api) {
       <span class="sep"></span><form class="bd-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input placeholder="Find photos to add" aria-label="Find photos to add to the board"></form>
     </div>
     <div class="bd-help"><button aria-label="Close">×</button><b>Your board</b>
-      <div><span class="k">Scroll</span>Zoom</div><div><span class="k">Drag</span>The empty board to move around, or a title to move that design</div>
-      <div><span class="k">Click</span>Words on a cover to change them</div><div><span class="k">Drag</span>A title, photo, icon or background onto another cover to use it there</div>
-      <div><span class="k">Drop</span>Images or pins from anywhere, or paste them</div></div>
+      <div><span class="k">Make</span>Say what your video or post is about. You get 3 styles in every format</div>
+      <div><span class="k">♥</span>Keep the style you like</div><div><span class="k">Kai</span>Ask for changes, like warmer or a bigger title</div>
+      <div><span class="k">Download</span>Every format of a style in one ZIP</div><div><span class="k">Click</span>Words on a cover to change them</div></div>
+    <form class="bd-make" hidden><h3>Make covers</h3>
+      <textarea rows="2" placeholder="What is your video or post about?" aria-label="What it is about"></textarea>
+      <div class="mk-f" role="group" aria-label="Formats">${FORMATS.map(([id, n]) => `<button type="button" data-s="${id}">${n}</button>`).join('')}</div>
+      <label class="mk-drop"><input type="file" accept="image/*,video/*" multiple hidden><span class="mk-add">Add your photo or video</span><span class="mk-got"></span></label>
+      <div class="mk-row"><button type="button" class="bd-btn" data-x>Close</button><button class="bd-btn pri">Make 3 styles</button></div></form>
     <div class="bd-pop" hidden></div><input type="file" accept="image/*" multiple hidden></div>`);
   function tl(t, tip, path) { return `<button class="bd-tl${t === 'select' ? ' on' : ''}" data-t="${t}" data-tip="${tip}" aria-label="${tip.split('  ')[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg></button>`; }
   document.body.append(box);
@@ -88,8 +94,13 @@ export function makeBoard(api) {
   const item = id => S.items.find(i => i.id === id);
   const nodeOf = id => world.querySelector(`[data-id="${id}"]`);
   // a design lays out its sizes: wide ones stacked on the left, the rest in a row beside them
-  function layout(sizes, custom) {
+  function layout(sizes, custom, row) {
     const out = [], wide = [], rest = [];
+    if (row) {
+      const ss = sizes.map(id => api.sizeOf(id, custom)), h = Math.max(...ss.map(s => s.h * K)); let x = 0;
+      for (const s of ss) { out.push([s, x, h - s.h * K]); x += s.w * K + 40; }
+      return { out, w: x - 40, h };
+    }
     for (const id of sizes) { const s = api.sizeOf(id, custom); (s.w / s.h >= 1.3 ? wide : rest).push(s); }
     // gaps leave room for the size labels, which keep their screen size when zoomed out
     let y = 0, colW = 0; for (const s of wide) { out.push([s, 0, y]); y += s.h * K + 80; colW = Math.max(colW, s.w * K); }
@@ -104,7 +115,8 @@ export function makeBoard(api) {
     n.style.left = it.x + 'px'; n.style.top = it.y + 'px';
     n.querySelector('.gt b').textContent = d.title || 'Untitled';
     n.querySelector('.gt span').textContent = d.r.look?.id ? api.lookName(d.r.look.id) : '';
-    const L = layout(d.r.sizes, d.r.customSize), keep = new Set();
+    const L = layout(d.r.sizes, d.r.customSize, !!d.r.set), keep = new Set();
+    rowActions(n, it, d);
     n.style.width = L.w + 'px'; n.style.height = L.h + 'px';
     for (const [s, x, y] of L.out) {
       keep.add(s.id);
@@ -167,7 +179,7 @@ export function makeBoard(api) {
     let x = 0, y = 0, rowH = 0;
     for (const d of api.designs().sort((a, b) => b.t - a.t)) {
       if (have.has(d.id)) continue;
-      const L = layout(d.r.sizes, d.r.customSize);
+      const L = layout(d.r.sizes, d.r.customSize, !!d.r.set);
       if (S.items.length && !world.children.length) [x, y] = [0, 0];
       if (have.size || S.items.some(i => i.kind === 'design')) { const [sx, sy] = spot(L.w); add({ kind: 'design', design: d.id, x: sx, y: sy }); continue; }
       if (x > 1800) { x = 0; y += rowH + 200; rowH = 0; }
@@ -498,6 +510,154 @@ export function makeBoard(api) {
     return made;
   }
 
+  /* ---------- sets: one idea, a row per style, a column per format ---------- */
+  S.sets ||= {};
+  const setRows = set => S.items.filter(i => i.kind === 'design' && api.design(i.design)?.r.set === set).sort((a, b) => a.y - b.y);
+  function rowActions(n, it, d) {
+    let a = n.querySelector('.ga');
+    n.classList.toggle('set', !!d.r.set);
+    if (!d.r.set) { a?.remove(); return; }
+    if (!a) {
+      a = el(`<div class="ga"><button data-a="keep" aria-label="Keep this style">♥</button><button data-a="zip">Download</button><button data-a="more">3 more</button></div>`); n.append(a);
+      a.onpointerdown = e => e.stopPropagation();
+      a.onclick = e => { const b = e.target.closest('button'); if (b) rowDo(b.dataset.a, it); };
+    }
+    a.querySelector('[data-a="keep"]').classList.toggle('on', !!d.r.kept);
+    n.classList.toggle('kept', !!d.r.kept);
+  }
+  async function rowDo(a, it) {
+    const d = api.design(it.design); if (!d) return;
+    if (a === 'keep') { const on = !d.r.kept; api.update(it.design, r => { r.kept = on; }, on ? 'Kept this style' : 'Unkept'); if (on) api.learn('heart', d.r); drawDesign(it); return; }
+    if (a === 'zip') { api.toast('Making the ZIP'); return api.zipDesign(it.design); }
+    if (a === 'more') return makeMore(d.r.set);
+  }
+  // photos the person gave stay with the set, so "3 more" uses them too
+  let making = null;
+  // one make at a time, so a double click on 3 more never makes two sets
+  function make(o) { return making || (making = makeNow(o).finally(() => { making = null; })); }
+  async function makeNow({ title, sizes, blobs = [], count = 3, set, skip = [] }) {
+    const photos = (await Promise.all(blobs.map(k => api.getBlob(k)))).filter(Boolean).map(blob => ({ blob }));
+    const res = await api.makeSet({ title, sizes, photos, count, skip, set });
+    S.sets[res.set] ||= { title, sizes, blobs, looks: [] };
+    S.sets[res.set].looks.push(...res.looks); S.last = res.set;
+    const rows = setRows(res.set), last = rows[rows.length - 1];
+    let [x, y] = last ? [last.x, last.y + nodeOf(last.id).offsetHeight + 220] : spot();
+    const made = [];
+    for (const id of res.ids) {
+      const it = add({ kind: 'design', design: id, x, y }); made.push(it);
+      y += nodeOf(it.id).offsetHeight + 220;
+    }
+    mk.hidden = true; fly(bounds(made.map(m => nodeOf(m.id))), 140, 1);
+    return made;
+  }
+  const makeMore = set => { const st = S.sets[set]; if (!st) return api.toast('Make a set first'); api.toast('Making 3 more styles'); return make({ ...st, set, skip: st.looks }); };
+
+  // the Make panel: a line about it, the formats, an optional photo or video
+  const mk = $('.bd-make'), mkIn = mk.querySelector('input[type=file]');
+  let mkSizes = JSON.parse(localStorage.getItem('slate:makeSizes') || 'null') || FORMATS.map(f => f[0]), mkBlobs = [];
+  const mkPaint = () => { mk.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', mkSizes.includes(b.dataset.s))); mk.querySelector('.mk-got').textContent = mkBlobs.length ? (mkBlobs.length === 1 ? '1 picture' : mkBlobs.length + ' pictures') : 'Optional'; };
+  mk.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    const id = b.dataset.s; mkSizes = mkSizes.includes(id) ? mkSizes.filter(x => x !== id) : FORMATS.map(f => f[0]).filter(x => x === id || mkSizes.includes(x));
+    if (!mkSizes.length) mkSizes = [id];
+    localStorage.setItem('slate:makeSizes', JSON.stringify(mkSizes)); mkPaint();
+  });
+  async function takeFiles(files) {
+    for (const f of files) {
+      const blobs = f.type.startsWith('video/') ? await framesOf(f) : f.type.startsWith('image/') ? [f] : [];
+      for (const b of blobs) { const it = await addImage(b, f.name.replace(/\.\w+$/, '')); mkBlobs.push(it.blob); }
+    }
+    mkPaint();
+  }
+  mkIn.onchange = () => { takeFiles([...mkIn.files]); mkIn.value = ''; };
+  mk.ondragover = e => { e.preventDefault(); e.stopPropagation(); };
+  mk.ondrop = e => { e.preventDefault(); e.stopPropagation(); takeFiles([...e.dataTransfer.files]); };
+  const openMake = (text = '') => { mk.hidden = false; mkPaint(); const t = mk.querySelector('textarea'); if (text) t.value = text; t.focus(); };
+  mk.querySelector('[data-x]').onclick = () => { mk.hidden = true; };
+  mk.querySelector('textarea').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); mk.requestSubmit(); } };
+  mk.onsubmit = async e => {
+    e.preventDefault(); const t = mk.querySelector('textarea'), title = t.value.trim(); if (!title) return t.focus();
+    const go = mk.querySelector('.pri'); go.disabled = true; go.textContent = 'Making…';
+    try { await make({ title, sizes: mkSizes, blobs: mkBlobs }); mk.hidden = true; t.value = ''; mkBlobs = []; }
+    catch (err) { console.warn('make', err); api.toast('Could not make those covers'); }
+    go.disabled = false; go.textContent = 'Make 3 styles';
+  };
+  $('[data-make]').onclick = () => openMake();
+  // a few frames from a video become its photos: the same video in every cover
+  async function framesOf(file, n = 3) {
+    const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.src = URL.createObjectURL(file);
+    try {
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
+      const out = [];
+      for (let i = 1; i <= n; i++) {
+        v.currentTime = v.duration * i / (n + 1); await new Promise(ok => { v.onseeked = ok; });
+        const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+        out.push(await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9)));
+      }
+      return out;
+    } catch { api.toast('Could not read that video'); return []; } finally { URL.revokeObjectURL(v.src); }
+  }
+
+  /* ---------- Kai on the board: say what you want, Kai changes the covers ---------- */
+  // which rows a request means: the one picked, else the kept ones, else the newest set
+  function targets() {
+    if (sel) return [designOf(sel)];
+    const rows = setRows(S.last), kept = rows.filter(i => api.design(i.design)?.r.kept);
+    return kept.length ? kept : rows;
+  }
+  const TWEAKS = [
+    [/warm/, r => { r.finish.warm = clamp(r.finish.warm + .25, -1, 1); }, 'Warmer'],
+    [/cool|cold|blue/, r => { r.finish.warm = clamp(r.finish.warm - .25, -1, 1); }, 'Cooler'],
+    [/bright|light/, r => { r.finish.bright = clamp(r.finish.bright + .08, -.5, .5); }, 'Brighter'],
+    [/dark/, r => { r.finish.bright = clamp(r.finish.bright - .08, -.5, .5); }, 'Darker'],
+    [/pop|punch|bold|contrast|stand out/, r => { r.finish.contrast = clamp(r.finish.contrast + .2, -1, 1); r.finish.sat = clamp(r.finish.sat + .15, -1, 1); }, 'More punch'],
+    [/calm|soft|quiet|subtle/, r => { r.finish.contrast = clamp(r.finish.contrast - .15, -1, 1); r.finish.sat = clamp(r.finish.sat - .15, -1, 1); }, 'Calmer'],
+    [/bigger|larger|huge/, r => { r.text.size = clamp(r.text.size * 1.2, .1, 1); }, 'Bigger title'],
+    [/smaller|tiny/, r => { r.text.size = clamp(r.text.size * .85, .1, 1); }, 'Smaller title'],
+  ];
+  const HELP = [{ label: 'Warmer', text: 'Warmer' }, { label: 'Bigger title', text: 'Bigger title' }, { label: '3 more styles', text: '3 more styles' }, { label: 'Download', text: 'Download' }];
+  async function respond(q) {
+    const t = q.toLowerCase().trim(), rows = targets(), has = rows.length > 0;
+    if (/^(hi|hey|hello|help)\b|what can/.test(t)) return { text: has ? 'Tell me what to change, like warmer or a bigger title. Press the heart on a row to keep it' : 'Tell me what your video or post is about and I will make covers for it', kind: 'hello', choices: has ? HELP : [] };
+    if (/download|save|export|zip/.test(t)) {
+      if (!has) return { text: 'Nothing to download yet. Tell me what it is about first', kind: 'miss' };
+      for (const it of rows) await api.zipDesign(it.design);
+      return { text: rows.length === 1 ? 'Your covers are downloading' : `Downloading ${rows.length} styles`, kind: 'found' };
+    }
+    if (/\b(more|another|other|different|new)\b.*\b(styles?|ideas?|options?|ones?)\b|^more$/.test(t)) {
+      if (!S.last) return { text: 'Tell me what it is about first', kind: 'miss' };
+      await makeMore(S.last); return { text: 'Here are 3 more styles', kind: 'found', choices: HELP };
+    }
+    const photo = t.match(/(?:photo|picture|image) of (.+)/);
+    if (photo && has) {
+      let list = []; try { list = await api.searchPhotos(photo[1]); } catch { /* none */ }
+      let i = 0;
+      for (const it of rows) for (; i < list.length; i++) { try { const b = await api.loadPhoto(list[i]); await api.addPhoto(it.design, b, list[i].credit); drawDesign(it); i++; break; } catch { /* try the next */ } }
+      return { text: i ? `New photos of ${photo[1]}` : `I found no open-licence photos of ${photo[1]}`, kind: i ? 'found' : 'miss' };
+    }
+    const title = q.match(/(?:title|call it|rename(?: it)? to|say)\s*[:"]?\s*(.+?)"?$/i);
+    if (title && has) { for (const it of rows) { await api.setText(it.design, 'text', title[1]); drawDesign(it); } return { text: 'New title', kind: 'found' }; }
+    const tw = TWEAKS.filter(([re]) => re.test(t));
+    if (tw.length && has) {
+      for (const it of rows) { api.update(it.design, r => { tw.forEach(([, fn]) => fn(r)); }, tw.map(x => x[2]).join(', ')); drawDesign(it); }
+      return { text: rows.length === 1 ? 'Done' : `Done on ${rows.length} styles`, kind: 'found', choices: HELP };
+    }
+    if (t.split(/\s+/).length >= 2 && !t.endsWith('?')) {
+      await make({ title: q.trim().replace(/^make (me )?(covers? )?(for|about)\s+/i, ''), sizes: mkSizes, blobs: [] });
+      return { text: 'Here are 3 styles. The YouTube ones use five words or fewer', kind: 'found', choices: HELP };
+    }
+    return { text: has ? 'Try warmer, darker, bigger title, a photo of something, 3 more styles, or download' : 'Tell me what your video or post is about', kind: 'miss' };
+  }
+  let chat = null;
+  function startKai() {
+    if (chat) return; if (!window.KaiChat) return void setTimeout(startKai, 800);   // home loads Kai's scripts
+    try {
+      chat = window.KaiChat({ mount: box, launcher: 'corner', kaiSrc: 'kai/', storageKey: 'kai-watch-slate-board', respond,
+        hello: { title: 'Hi, I’m Kai.', text: 'Tell me what your video or post is about. I’ll make covers for every format, and you change them by talking to me.' },
+        chips: [{ label: 'What can you do?', text: 'help' }, { label: 'Warmer', text: 'Warmer' }, { label: 'Download', text: 'Download' }],
+        placeholder: 'Tell Kai what to make or change', status: 'Here to make covers', welcome: 'Tell me what to make' });
+    } catch (e) { console.warn('Kai did not load', e); }
+  }
+
   /* ---------- keys ---------- */
   addEventListener('keydown', e => {
     if (box.hidden) return;
@@ -515,6 +675,11 @@ export function makeBoard(api) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((k === 'arrowdown' || k === 'arrowup') && sel && api.design(designOf(sel).design)?.r.set) {
+      const it = designOf(sel), rows = setRows(api.design(it.design).r.set), n = rows[rows.indexOf(it) + (k === 'arrowdown' ? 1 : -1)];
+      const f = n && nodeOf(n.id)?.querySelector(`.fr[data-s="${sel.dataset.s}"]`) || n && nodeOf(n.id)?.querySelector('.fr');
+      if (f) { e.preventDefault(); select(f); focusOn(f); } return;
+    }
     if (k === 'enter' && sel) { const b = api.partBox(designOf(sel).design, sel.dataset.s, 'text'); if (b) editText(sel, { id: 'text', type: 'text', box: b }); return; }
     if (k === 'v') setTool('select'); if (k === 'h') setTool('hand'); if (k === 't') setTool('text'); if (k === 'n') setTool('note'); if (k === 'e') setTool('stamp');
   });
@@ -555,6 +720,7 @@ export function makeBoard(api) {
     addImageUrl: async (url, title = '') => (await addUrl(url, title)).id,
     find: async (q, n) => (await find(q, n)).map(m => m.id),
     place: (design, near) => { const on = S.items.find(i => i.kind === 'design' && i.design === design); if (on) return on.id; const [x, y] = spot(600, near); const it = add({ kind: 'design', design, x, y }); setTimeout(() => data.focus(it.id), 50); return it.id; },
+    make: (o = {}) => { const st = o.set && S.sets[o.set]; return make(st ? { ...st, ...o, set: o.set, skip: o.skip || st.looks } : { sizes: mkSizes, blobs: [], ...o }); },
     redraw: design => S.items.filter(i => i.kind === 'design' && i.design === design).forEach(drawDesign),
     remove: removeItem,
     image: async id => { const it = item(id); const b = it?.blob && await api.getBlob(it.blob); return b || null; },
@@ -567,6 +733,7 @@ export function makeBoard(api) {
       sync(); S.items.forEach(drawItem); miniBuild();
       world.style.setProperty('--iz', Math.min(1 / z, 2.4).toFixed(3)); world.classList.toggle('far', z < .4); apply();
       if (!S.view) setTimeout(fitAll, 60);
+      startKai(); if (!S.last) openMake();
     },
     hide() { box.hidden = true; document.body.classList.remove('at-board'); select(null); },
     get open() { return !box.hidden; },

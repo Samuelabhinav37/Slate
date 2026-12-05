@@ -2,7 +2,7 @@
 // Off by default; turn on in Settings, or open Slate with ?connect.
 const PORT = 7457, KEY = 'slate:connect';
 const METHODS = ['get', 'set', 'patch', 'undo', 'shuffle', 'ideas', 'snapshot', 'options', 'image', 'looks',
-  'boardRead', 'boardNote', 'boardAddImage', 'boardFind', 'boardRemove', 'boardFocus', 'boardImage', 'designGet', 'designNew', 'designChange', 'designPhoto', 'designImage'];
+  'boardRead', 'boardNote', 'boardAddImage', 'boardFind', 'boardRemove', 'boardFocus', 'boardImage', 'designGet', 'designNew', 'designChange', 'designPhoto', 'designImage', 'makeSet', 'designZip'];
 let ws = null, timer = 0;
 
 export const wanted = () => localStorage.getItem(KEY) === '1';

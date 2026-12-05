@@ -105,6 +105,10 @@ function build() {
     description: 'Make a new design on the board. sizes are size ids from slate_options (e.g. blog-header, social-ig, social-story). Start from a look id, or copy the style of an existing design with "from", then refine with "recipe" (a partial recipe like in slate_change). "photo" is a board image id to use. Returns the id and a picture.',
     inputSchema: z.object({ title: z.string(), sizes: z.array(z.string()).min(1), look: z.string().optional(), from: z.string().optional().describe('Design id whose style to reuse'), recipe: z.record(z.string(), z.any()).optional(), photo: z.string().optional(), near: z.string().optional().describe('Board item id to place it beside') }),
   }, async o => { const id = await call('designNew', o); return { content: [{ type: 'text', text: JSON.stringify({ id }) }, img(await call('designImage', id))] }; });
+  s.registerTool('slate_make_set', {
+    description: 'The main way to make covers: one idea becomes 3 (or more) styles, each made in every format, laid out on the board as one row per style. Each format follows its own job (the YouTube one keeps five words or fewer and more contrast; a slide stays calmer). Pass set (from an earlier result) to add more styles to the same set; skip lists look ids already used. Returns the new design ids; refine them with slate_design_change, the person downloads a row from the board.',
+    inputSchema: z.object({ title: z.string(), sizes: z.array(z.string()).min(1).optional().describe('Default video-yt, social-ig, social-story, video-slide'), count: z.number().int().min(1).max(6).optional(), set: z.string().optional(), skip: z.array(z.string()).optional() }),
+  }, async o => { const ids = await call('makeSet', o); return { content: [{ type: 'text', text: JSON.stringify({ ids }) }, ...await Promise.all(ids.map(async id => img(await call('designImage', id))))] }; });
   s.registerTool('slate_design_get', {
     description: 'Read one design on the board as a full recipe.',
     inputSchema: z.object({ id: z.string() }),
