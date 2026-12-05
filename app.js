@@ -1795,7 +1795,8 @@ async function makeSet({ title, topic = title, sizes = ['video-yt', 'social-ig',
   const wide = id => sizeOf(id).w / sizeOf(id).h >= 1.3, master = sizes.find(id => id !== 'video-yt' && wide(id)) || sizes[0], ids = [];
   let first = 0;   // the first photo that loads; in a preview every style uses it
   for (const [i, L] of looks.entries()) {
-    const from = normalize({ title, cat: topic.replace(/^\w/, c => c.toUpperCase()) });
+    // a label that repeats the title is noise, so the label only shows a topic that differs from it
+    const from = normalize({ title, cat: topic === title ? '' : topic.replace(/^\w/, c => c.toUpperCase()) });
     Object.assign(from, { sizes, master });
     for (let k = 0; k < pics.length; k++) {   // a photo that will not load is passed over
       const at = preview ? first + k : (i + k) % pics.length; if (at >= pics.length) break;
