@@ -92,6 +92,8 @@ h2 a:hover{color:var(--tx)}
 .tabs button:hover{color:var(--tx)}.tabs button.on{background:rgba(255,255,255,.08);color:var(--tx)}
 .sort{margin-left:auto;height:28px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--dim);font-size:13px;font-weight:400;display:flex;align-items:center;gap:6px}
 .sort:hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.pt{font-size:28px;font-weight:550;letter-spacing:-.01em;margin:24px 0 20px}
+.bar2{margin-bottom:24px}
 /* looks row */
 .row4{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .lk .th{aspect-ratio:1200/630}
@@ -115,8 +117,8 @@ h2 a:hover{color:var(--tx)}
 <nav class="rail" aria-label="Main">
   <div class="logo"><img src="../../icon.svg" width="34" height="34" alt="Slate"></div>
   <button class="new" aria-label="New cover" id="newBtn">+</button>
-  <button class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11l8-7 8 7v9H4z"/></svg>Home</button>
-  <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h7l2 2h9v10H3z"/></svg>Projects</button>
+  <button class="it on" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11l8-7 8 7v9H4z"/></svg>Home</button>
+  <button class="it" data-v="designs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7h7l2 2h9v10H3z"/></svg>Designs</button>
   <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Looks</button>
   <button class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg>Photos</button>
   <div class="grow"></div>
@@ -130,6 +132,7 @@ h2 a:hover{color:var(--tx)}
       <div class="avm" id="avm" role="menu"><div class="who">On this device<small>Covers are saved in this browser</small></div><hr><button role="menuitem">Settings</button><button role="menuitem">AI key</button><button role="menuitem">Keyboard shortcuts</button><button role="menuitem">Help</button><hr><button role="menuitem" disabled>Sign in, coming later</button></div></div>
   </div>
 
+  <div id="vHome">
   <div class="hero">
     <h1>What is your post about</h1>
     <div class="ask">
@@ -145,10 +148,12 @@ h2 a:hover{color:var(--tx)}
     <div class="sizes" id="sizes"></div>
   </div>
 
-  <section>
-    <h2>Your designs<span class="tabs" role="tablist"><button class="on">All</button><button>Blog</button><button>Social</button><button>Video</button></span><button class="sort">Last edited<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button></h2>
+  </div>
+  <div id="vDesigns" hidden>
+    <h1 class="pt">Your designs</h1>
+    <h2 class="bar2"><span class="tabs" style="margin-left:0" role="tablist"><button class="on">All</button><button>Blog</button><button>Social</button><button>Video</button></span><button class="sort">Last edited<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button></h2>
     <div class="grid" id="mine"></div>
-  </section>
+  </div>
 </main>
 
 <div class="dlg" id="dlg"><div class="in">
@@ -156,7 +161,7 @@ h2 a:hover{color:var(--tx)}
   <div class="list" id="dlist"></div>
 </div></div>
 
-<div class="legend"><b>Home mockup</b>Topic box first, sizes drawn at their real shape, then every cover you made, each in its real shape. Hover a cover for its menu. Search top right (Ctrl K). Click the round icon for the account menu. Custom size opens the full list</div>
+<div class="legend"><b>Home mockup</b>Topic box first, sizes drawn at their real shape, nothing else. Designs on the left opens every cover you made, each in its real shape. Search top right (Ctrl K). Click the round icon for the account menu. Custom size opens the full list</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -179,6 +184,7 @@ $('#mine').innerHTML = D.map(([t, sz, w, h, e, f]) => `<div class="card" tabinde
   <div class="name">${t}</div><div class="meta">${sz}</div><div class="meta">${e}</div></div>`).join('');
 document.querySelectorAll('.more').forEach(b => b.onclick = e => { e.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== b.nextElementSibling && m.classList.remove('on')); b.nextElementSibling.classList.toggle('on'); });
 document.addEventListener('click', () => document.querySelectorAll('.menu').forEach(m => m.classList.remove('on')));
+document.querySelectorAll('.rail [data-v]').forEach(b => b.onclick = () => { document.querySelectorAll('.rail [data-v]').forEach(x => x.classList.toggle('on', x === b)); $('#vHome').hidden = b.dataset.v !== 'home'; $('#vDesigns').hidden = b.dataset.v !== 'designs'; scrollTo(0, 0); });
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)));
 </script>
 </body></html>
