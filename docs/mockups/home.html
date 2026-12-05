@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Slate mockup: home</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="assets/kai/kai.css">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -164,13 +165,15 @@ h2 a:hover{color:var(--tx)}
 .q .x{margin-left:2px;opacity:.6;font-size:15px;line-height:1}
 /* Kai */
 body.kai-off{grid-template-columns:72px 1fr 0}
-.kai{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;overflow:hidden}
-body.kai-off .kai{visibility:hidden}
-.kai header{height:64px;display:flex;align-items:center;gap:10px;padding:0 16px 0 20px}
-.kai header img{width:28px;height:28px;object-fit:contain}
-.kai header b{font-weight:500;font-size:14px;flex:1}
-.kai header button{width:28px;height:28px;border:0;background:none;border-radius:8px;color:var(--faint);font-size:18px}
-.kai header button:hover{background:rgba(255,255,255,.06);color:var(--tx)}
+.kaiP{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;overflow:hidden}
+body.kai-off .kaiP{visibility:hidden}
+.kaiP header{height:64px;display:flex;align-items:center;gap:10px;padding:0 16px 0 20px}
+.kaiP header img{width:28px;height:28px;object-fit:contain}
+.kaiP header b{font-weight:500;font-size:14px;flex:1}
+.kaiP header button{width:28px;height:28px;border:0;background:none;border-radius:8px;color:var(--faint);font-size:18px}
+.kaiP header button:hover{background:rgba(255,255,255,.06);color:var(--tx)}
+.stage{display:grid;place-items:center;padding:8px 0 4px;position:relative}
+.stage::before{content:'';position:absolute;width:220px;height:220px;top:-20px;border-radius:50%;background:radial-gradient(closest-side,rgba(220,228,255,.07),transparent);pointer-events:none}
 .log{flex:1;overflow:auto;padding:8px 20px 16px;display:flex;flex-direction:column;gap:12px}
 .m{max-width:92%;line-height:1.5;font-size:13.5px}
 .m.k{color:var(--tx)}
@@ -182,9 +185,9 @@ body.kai-off .kai{visibility:hidden}
 .kin input{flex:1;border:0;background:none;outline:0;min-width:0;height:28px}
 .kin input::placeholder{color:var(--faint)}
 .kin button{width:28px;height:28px;border:0;border-radius:50%;background:var(--hi);color:#0b0b0c;display:grid;place-items:center}
-.kaiBtn{position:fixed;right:20px;bottom:20px;width:52px;height:52px;border:0;border-radius:50%;background:var(--pn2);padding:8px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.kaiBtn img{width:100%;height:100%;object-fit:contain}
-body.kai-off .kaiBtn{display:block}
+.kaiBtn{position:fixed;right:20px;bottom:20px;width:64px;height:64px;border:0;border-radius:50%;background:var(--pn2);padding:0;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.kaiBtn{display:none;place-items:center}
+body.kai-off .kaiBtn{display:grid}
 </style></head>
 <body>
 <nav class="rail" aria-label="Main">
@@ -233,13 +236,15 @@ body.kai-off .kaiBtn{display:block}
   <div class="list" id="dlist"></div>
 </div></div>
 
-<aside class="kai" aria-label="Kai">
-  <header><img src="assets/kai.webp" alt=""><b>Kai</b><button id="kaiClose" aria-label="Close Kai">×</button></header>
+<aside class="kaiP" aria-label="Kai">
+  <header><b>Kai</b><button id="kaiClose" aria-label="Close Kai">×</button></header>
+  <div class="stage"><div id="kaiBig" style="--kai-w:132px"></div></div>
   <div class="log" id="log" aria-live="polite"></div>
   <form class="kin" id="kin"><input id="kq" placeholder="Ask Kai" autocomplete="off"><button aria-label="Send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
 </aside>
-<button class="kaiBtn" id="kaiOpen" aria-label="Open Kai"><img src="assets/kai.webp" alt=""></button>
+<button class="kaiBtn" id="kaiOpen" aria-label="Open Kai"><div id="kaiMini" style="--kai-w:34px"></div></button>
 
+<script src="assets/kai/kai-life.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const box = (w, h, m = 44) => { const k = m / Math.max(w, h); return `<i style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></i>`; };
@@ -277,12 +282,14 @@ const KNOW = [
   [/font|type|text/i, 'Big titles read best in a bold sans. I keep it to one font and at most two sizes'],
   [/colou?r/i, 'I take the colours from your photo so the title and the picture belong together'],
 ];
-const say = (t, who = 'k') => { const m = document.createElement('div'); m.className = 'm ' + who; m.textContent = t; $('#log').append(m); $('#log').scrollTop = 1e9; return m; };
-say('Hi, I am Kai. Tell me what your post is about and I will help you pick a size and a look');
+const kai = Kai($('#kaiBig'), { auto: true, src: 'assets/kai/', imgWidth: 320 });
+Kai($('#kaiMini'), { calm: true, src: 'assets/kai/', imgWidth: 320 });
+const say = (t, who = 'k', how) => { if (who === 'k') kai.react(how || 'talk', t.length); const m = document.createElement('div'); m.className = 'm ' + who; m.textContent = t; $('#log').append(m); $('#log').scrollTop = 1e9; return m; };
+say('Hi, I am Kai. Tell me what your post is about and I will help you pick a size and a look', 'k', 'hello');
 const asks = document.createElement('div'); asks.className = 'asks';
 ['Which size do I need', 'What makes a good cover', 'Can I use my own photo'].forEach(q => { const b = document.createElement('button'); b.textContent = q; b.onclick = () => ask(q); asks.append(b); });
 $('#log').append(asks);
-function ask(q) { say(q, 'u'); const hit = KNOW.find(([re]) => re.test(q)); setTimeout(() => say(hit ? hit[1] : 'That one is not in my memory yet. I know sizes, photos, fonts and colours best'), 350); }
+function ask(q) { say(q, 'u'); kai.think(true); const hit = KNOW.find(([re]) => re.test(q)); setTimeout(() => say(hit ? hit[1] : 'That one is not in my memory yet. I know sizes, photos, fonts and colours best', 'k', hit ? 'found' : 'miss'), 700); }
 $('#kin').onsubmit = e => { e.preventDefault(); const q = $('#kq').value.trim(); if (q) { ask(q); $('#kq').value = ''; } };
 $('#kaiClose').onclick = () => document.body.classList.add('kai-off');
 $('#kaiOpen').onclick = () => document.body.classList.remove('kai-off');
@@ -294,7 +301,7 @@ document.querySelectorAll('#sizes .ic').forEach(b => b.onclick = () => {
   if (n === 'Custom size') return openSizes();
   size = n; $('#sizeLbl').textContent = n;
   document.querySelectorAll('#sizes .ic').forEach(x => x.classList.toggle('on', x === b));
-  document.body.classList.remove('kai-off'); say(TIP[n]);
+  document.body.classList.remove('kai-off'); kai.pointAt(b); say(TIP[n], 'k', 'found');
 });
 
 // own photo
@@ -305,14 +312,15 @@ $('#photoIn').onchange = () => {
   $('#photoLbl img').src = URL.createObjectURL(f);
   $('#photoLbl span').textContent = f.name.length > 18 ? f.name.slice(0, 16) + '…' : f.name;
   $('#photoLbl .x').onclick = e => { e.stopPropagation(); $('#photoIn').value = ''; $('#photoLbl').textContent = 'Add photo'; };
-  say('Nice photo. I will keep your title away from the busiest part of it');
+  say('Nice photo. I will keep your title away from the busiest part of it', 'k', 'found');
 };
 
 // start
 $('.go').onclick = () => {
   const t = $('.ask textarea').value.trim();
   document.body.classList.remove('kai-off');
-  if (!t) { $('.ask textarea').focus(); return say('Tell me what the post is about first, a title is enough'); }
+  if (!t) { $('.ask textarea').focus(); return say('Tell me what the post is about first, a title is enough', 'k', 'miss'); }
+  kai.do('hop');
   say(`Making six looks for “${t.slice(0, 60)}” as a ${size || 'Link preview'}`);
 };
 $('#dlg').onclick = e => { if (e.target.id === 'dlg') e.target.classList.remove('on'); };
