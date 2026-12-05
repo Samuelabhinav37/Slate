@@ -1753,8 +1753,6 @@ function newDesign({ title = 'Untitled', sizes = [DEFAULT_SIZE], look, recipe, f
 }
 /* ---------- sets: one idea -> a few styles, each made in every format the user picked ---------- */
 // each format has its own job: a YouTube thumbnail wins a click at a small size, a slide sits calmly behind a speaker
-const NUMBERISH = /^(\d+\w*|one|two|three|four|five|six|seven|eight|nine|ten|days?|weeks?|months?|years?|hours?|minutes?)$/i;
-const SMALL_WORDS = /^(the|a|an|of|to|and|in|on|for|my|i|is|at|with|how|why|what|it|this|that|from|by)$/i;
 export function shortTitle(t, n = 5) {
   const w = t.trim().split(/\s+/); if (w.length <= n) return t.trim();
   const head = t.split(/[:—–|]| - /)[0].trim(); if (head.split(/\s+/).length <= n) return head;
@@ -1786,9 +1784,8 @@ async function makeSet({ title, topic = title, sizes = ['video-yt', 'social-ig',
   }
   let pics = photos;
   if (!pics.length) try {
-    // the subject of a short title is usually its last words: "ten days walking the Scottish coast" -> "Scottish coast"
-    const w = topic.split(/\s+/).length > 8 ? keywordsOf(topic).split(' ') : topic.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(x => x && !SMALL_WORDS.test(x) && !NUMBERISH.test(x));
-    pics = await searchPhotos(w.slice(-3).join(' '));
+    const w = keywordsOf(topic, 3).split(' ');
+    pics = await searchPhotos(w.join(' '));
     if (pics.length < count && w.length > 2) pics.push(...await searchPhotos(w.slice(-2).join(' ')));
     pics = pics.slice(0, count * 2);
   } catch { pics = []; }

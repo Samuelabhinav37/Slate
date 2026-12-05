@@ -8,6 +8,11 @@ const STOP = new Set('a an and are as at be but by for from has have how i if in
 export function keywords(text, n = 2) {
   const t = text.trim();
   if (t.split(/\s+/).length <= 4) return t;
+  // a one-line title names its subject last: "Ten days walking the Scottish coast" -> "walking Scottish coast"
+  if (!t.includes('\n') && t.split(/\s+/).length <= 12) {
+    const w = t.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(x => x && !STOP.has(x.toLowerCase()) && !/^(\d+\w*|one|two|three|four|five|six|seven|eight|nine|ten|days?|weeks?|months?|years?|hours?|minutes?)$/i.test(x));
+    if (w.length) return w.slice(-3).join(' ');
+  }
   // a first line on its own is the title: its words count, but its capitals say nothing
   const lines = t.split('\n'), title = lines.length > 1 ? lines[0] : '', body = lines.length > 1 ? lines.slice(1).join('\n') : t;
   const score = {}, form = {};
