@@ -40,15 +40,34 @@ export async function loadIcon(full) {
 const COMMONS = 'https://commons.wikimedia.org/w/api.php';
 const OPEN = /public domain|^pd|cc0|cc by/i;   // open licences only; CC BY and BY-SA need the credit, which travels with the photo
 const strip = h => String(h || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-export async function searchPhotos(q) {
-  const u = `${COMMONS}?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=40&gsrsearch=${encodeURIComponent(q + ' filetype:bitmap')}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1600`;
+async function searchCommons(q) {
+  const u = `${COMMONS}?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=40&gsrsearch=${encodeURIComponent(q + ' filetype:bitmap')}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1280`;
   const r = await fetch(u); if (!r.ok) throw new Error('search failed');
   return Object.values((await r.json()).query?.pages || []).sort((a, b) => a.index - b.index).map(p => {
     const ii = p.imageinfo?.[0], m = ii?.extmetadata || {}, lic = strip(m.LicenseShortName?.value);
     if (!ii?.thumburl || !OPEN.test(lic)) return null;
     const by = strip(m.Artist?.value).slice(0, 60) || 'Unknown';
-    return { title: strip(m.ObjectName?.value) || p.title.replace(/^File:/, ''), thumb: ii.thumburl.replace(/\/\d+px-/, '/360px-'), url: ii.thumburl, credit: `${by}, ${lic}, Wikimedia Commons` };
+    return { title: strip(m.ObjectName?.value) || p.title.replace(/^File:/, ''), thumb: ii.thumburl.replace(/\/\d+px-/, '/330px-'), url: ii.thumburl, credit: `${by}, ${lic}, Wikimedia Commons` };
   }).filter(Boolean).slice(0, 24);
+}
+/* ---------- Openverse: hundreds of millions of openly licensed images, no key; only ones you may change and use commercially ---------- */
+// its own thumbnails send no CORS header, so the full image (mostly Flickr, which does) is used for both
+const OPENVERSE = 'https://api.openverse.org/v1/images/';
+async function searchOpenverse(q) {
+  const r = await fetch(`${OPENVERSE}?q=${encodeURIComponent(q)}&page_size=20&license_type=commercial,modification&excluded_source=wikimedia&mature=false`);
+  if (!r.ok) throw new Error('search failed');
+  return ((await r.json()).results || []).filter(x => x.url && /^https:/.test(x.url)).map(x => ({
+    title: x.title || q, thumb: x.url, url: x.url,
+    credit: `${(x.creator || 'Unknown').slice(0, 60)}, CC ${x.license === 'cc0' ? '0' : x.license.toUpperCase()} ${x.license_version || ''}`.trim() + `, ${x.source === 'flickr' ? 'Flickr' : x.source} via Openverse`,
+  }));
+}
+// both sources at once, taking turns, so one slow or empty source never leaves the search blank
+export async function searchPhotos(q) {
+  const [a, b] = await Promise.allSettled([searchCommons(q), searchOpenverse(q)]);
+  if (a.status === 'rejected' && b.status === 'rejected') throw new Error('search failed');
+  const A = a.value || [], B = b.value || [], out = [];
+  for (let i = 0; i < Math.max(A.length, B.length); i++) { if (A[i]) out.push(A[i]); if (B[i]) out.push(B[i]); }
+  return out.slice(0, 32);
 }
 export async function loadPhoto(it) { const b = await (await fetch(it.url)).blob(); b.credit = it.credit; return b; }
 

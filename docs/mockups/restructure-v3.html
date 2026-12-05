@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slate mockup v3: properties on the right</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:UI;src:url(../../fonts/inter-latin-wght-normal.woff2);font-weight:100 900}
+@font-face{font-family:UIMono;src:url(../../fonts/jetbrains-mono-latin.woff2)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0e0e10;--rail:#0a0a0c;--pn:#141417;--pn2:#1b1b1f;--pn3:#25252a;--ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.11);--t1:#f1f1f2;--t2:#a3a3ab;--t3:#6f6f78;--sel:#7aa7ff;--ease:cubic-bezier(.2,.7,.2,1)}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--t1);font:12.5px/1.45 UI,system-ui,sans-serif;display:grid;grid-template-columns:72px 280px 1fr 264px;grid-template-rows:48px 1fr;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding-right:12px;border-bottom:1px solid var(--ln);background:var(--rail)}
+.logo{width:72px;display:grid;place-items:center}.logo b{width:28px;height:28px;border-radius:7px;background:var(--t1);color:#0b0b0c;display:grid;place-items:center;font:400 13px 'Archivo Black'}
+.ghost{height:28px;padding:0 8px;border:0;background:none;border-radius:6px;font-weight:500}.ghost:hover{background:var(--pn2)}
+.crumb{color:var(--t3)}.nm{color:var(--t2)}
+.sp{flex:1}
+.ib{width:28px;height:28px;border:0;background:none;border-radius:6px;color:var(--t2);display:grid;place-items:center}.ib:hover{background:var(--pn2);color:var(--t1)}.ib.on{background:var(--pn3);color:var(--t1)}
+.btn{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--ln2);background:var(--pn);font-weight:500}
+.btn.pri{background:var(--t1);color:#0b0b0c;border-color:var(--t1)}
+nav{background:var(--rail);border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px}
+.ri{width:56px;height:52px;border:0;background:none;border-radius:10px;color:var(--t2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px}
+.ri svg{width:18px;height:18px}.ri.on{background:var(--pn2);color:var(--t1)}
+/* left: the library, things to put on the cover */
+aside.lib{background:var(--pn);border-right:1px solid var(--ln);overflow:auto;padding:16px 16px 32px}
+.lh{display:flex;justify-content:space-between;align-items:center;height:28px;margin-bottom:16px}.lh h2{margin:0;font-size:14px;font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px}
+.tile{border:0;background:none;padding:0;text-align:left;color:var(--t2)}
+.tile .th{aspect-ratio:1200/630;border-radius:6px;overflow:hidden;outline:1px solid var(--ln);outline-offset:-1px;margin-bottom:6px;position:relative}
+.tile.on .th{outline:2px solid var(--t1);outline-offset:2px}.tile.on{color:var(--t1)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th i{position:absolute;left:8%;top:52%;background:#f3f0e8;color:#0a0a0a;font:400 8px/1.1 'Archivo Black';padding:2px 3px;font-style:normal}
+.lab{display:flex;justify-content:space-between;align-items:center;color:var(--t2);font-weight:500;margin:24px 0 8px}
+.lab select{border:0;background:none;color:var(--t2);height:24px;border-radius:4px}
+/* middle: Notion calm, the page is the thing, chrome appears only next to what you touch */
+main{position:relative;display:grid;place-items:center;background:var(--bg)}
+.page{position:relative;width:min(56vw,760px)}
+.cover{position:relative;aspect-ratio:1200/630;border-radius:3px;overflow:hidden;box-shadow:0 1px 0 var(--ln),0 24px 64px rgba(0,0,0,.45)}
+.cover img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.05) brightness(.62)}
+.kick{position:absolute;left:6%;top:51%;font:600 10px UIMono,monospace;letter-spacing:.2em;color:#e9e6de}
+.ttl{position:absolute;left:6%;top:57%;background:#f3f0e8;color:#0a0a0a;font:400 clamp(16px,2.6vw,36px)/1.05 'Archivo Black';padding:.06em .16em;max-width:62%;box-shadow:0 0 0 1.5px var(--sel)}
+.handle{position:absolute;left:calc(6% - 28px);top:58%;width:20px;height:24px;border-radius:4px;display:grid;place-items:center;color:var(--t3);background:rgba(20,20,23,.7)}
+.meta{display:flex;justify-content:space-between;margin-top:12px;color:var(--t3);font:11px UIMono,monospace}
+/* the selection bar: Notion's small floating row, icons first, words only where an icon would be a guess */
+.fbar{position:absolute;left:6%;top:calc(51% - 56px);display:flex;align-items:center;gap:2px;padding:3px;background:var(--pn);border:1px solid var(--ln2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:3}
+.fbar button{height:26px;min-width:26px;padding:0 6px;border:0;background:none;border-radius:5px;color:var(--t2);display:flex;align-items:center;gap:4px}
+.fbar button:hover{background:var(--pn2);color:var(--t1)}
+.fbar .d{width:1px;height:16px;background:var(--ln2);margin:0 2px}
+.fbar .ai{color:var(--t1)}
+/* slash menu: Notion's "/" insert, here behind + on the dock */
+.slash{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);width:248px;background:var(--pn);border:1px solid var(--ln2);border-radius:10px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.45);display:none;z-index:4}
+.slash.on{display:block}
+.slash input{width:100%;height:28px;border:0;background:none;padding:0 6px;color:var(--t1);outline:0;border-bottom:1px solid var(--ln);border-radius:0;margin-bottom:4px}
+.slash small{display:block;color:var(--t3);padding:6px 8px 2px}
+.slash button{display:flex;align-items:center;gap:10px;width:100%;height:32px;border:0;background:none;border-radius:6px;padding:0 8px;text-align:left}
+.slash button:hover,.slash button.on{background:var(--pn2)}
+.slash button i{width:22px;height:22px;border:1px solid var(--ln2);border-radius:5px;display:grid;place-items:center;font-style:normal;color:var(--t2);font-size:11px}
+.slash kbd{margin-left:auto;font:10.5px UIMono,monospace;color:var(--t3)}
+.dock{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:3px;background:var(--pn);border:1px solid var(--ln2);border-radius:10px}
+.dock .z{min-width:44px;text-align:center;font:11px UIMono,monospace;color:var(--t2)}
+.dock .d{width:1px;height:16px;background:var(--ln2);margin:0 3px}
+/* right: Figma's properties panel, rows of small inputs, sections with + and a title */
+aside.props{background:var(--pn);border-left:1px solid var(--ln);overflow:auto}
+.tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--ln)}
+.tabs button{height:24px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--t2);font-weight:500}.tabs button.on{background:var(--pn2);color:var(--t1)}
+.sec{padding:12px 12px 16px;border-bottom:1px solid var(--ln)}
+.sh{display:flex;align-items:center;justify-content:space-between;height:24px;margin-bottom:8px;font-weight:500}
+.sh .ib{width:24px;height:24px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.inp{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:5px;background:var(--pn2);border:1px solid transparent;color:var(--t1)}
+.inp:hover{border-color:var(--ln2)}
+.inp span{color:var(--t3);font-size:11px;min-width:10px}
+.inp input{width:100%;border:0;background:none;outline:0;font-variant-numeric:tabular-nums}
+.sel{height:28px;width:100%;border-radius:5px;background:var(--pn2);border:1px solid transparent;padding:0 6px}
+.segi{display:flex;background:var(--pn2);border-radius:5px;padding:2px;height:28px}
+.segi button{flex:1;border:0;background:none;border-radius:4px;color:var(--t2);display:grid;place-items:center}
+.segi button.on{background:var(--pn3);color:var(--t1)}
+/* adjust rows: label, track, number, all on one 28px line */
+.adj{display:grid;grid-template-columns:76px 1fr 40px;align-items:center;gap:8px;height:28px}
+.adj label{color:var(--t2)}
+.adj .num{height:24px;border-radius:4px;background:var(--pn2);text-align:right;padding:0 6px;font:11px UIMono,monospace;display:grid;align-items:center;color:var(--t1)}
+.track{position:relative;height:16px;cursor:ew-resize}
+.track::before{content:'';position:absolute;left:0;right:0;top:7px;height:2px;border-radius:1px;background:var(--pn3)}
+.track .fill{position:absolute;top:7px;height:2px;background:var(--t2)}
+.track .kn{position:absolute;top:3px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--t1);box-shadow:0 0 0 2px var(--pn)}
+.track .mid{position:absolute;left:50%;top:5px;width:1px;height:6px;background:var(--t3)}
+.track.warm::before{background:linear-gradient(90deg,#5b8bd9,var(--pn3) 50%,#e0b04a)}
+.sub{color:var(--t3);font-size:11px;margin:12px 0 4px}
+.empty{color:var(--t3)}
+.closed .sh{height:40px;margin:0;padding:0 12px;border-bottom:1px solid var(--ln);color:var(--t3);font-weight:400}
+.closed .sh:hover{color:var(--t1)}
+.ctxm{position:fixed;display:none;z-index:9;width:232px;background:var(--pn);border:1px solid var(--ln2);border-radius:8px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.ctxm.on{display:block}
+.ctxm button{display:flex;justify-content:space-between;width:100%;height:26px;padding:0 8px;border:0;background:none;border-radius:4px;text-align:left}
+.ctxm button:hover{background:var(--sel);color:#0b0b0c}
+.ctxm kbd{font:10.5px UIMono,monospace;color:var(--t3)}.ctxm button:hover kbd{color:#0b0b0c}
+.ctxm hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
+.legend{position:fixed;left:368px;bottom:16px;width:260px;background:var(--pn);border:1px solid var(--ln2);border-radius:10px;padding:10px 12px;color:var(--t2);font-size:11.5px;z-index:5}
+.legend b{color:var(--t1);font-weight:500;display:block;margin-bottom:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><b>S</b></div>
+  <button class="ghost">Slate ▾</button><span class="crumb">/</span><span class="nm">Medieval Firewall and Moats Rules</span>
+  <div class="sp"></div>
+  <button class="ib" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+  <button class="ib" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+  <button class="btn">New</button><button class="btn pri">Export</button>
+</header>
+
+<nav>
+  <button class="ri on"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Looks</button>
+  <button class="ri"><svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Text</button>
+  <button class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>Photos</button>
+  <button class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15 15 3M9 21 21 9"/></svg>Style</button>
+  <button class="ri"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/></svg>Effects</button>
+  <button class="ri"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="1.5"/><rect x="17" y="9" width="4" height="6" rx="1"/></svg>Sizes</button>
+</nav>
+
+<aside class="lib">
+  <div class="lh"><h2>Looks</h2><button class="ghost" style="color:var(--t2)">Shuffle</button></div>
+  <div class="grid" id="grid"></div>
+  <div class="lab">Saved</div>
+  <div class="grid" id="grid2"></div>
+</aside>
+
+<main>
+  <div class="page">
+    <div class="fbar" id="fbar">
+      <button>Archivo Black ▾</button><span class="d"></span>
+      <button aria-label="Smaller">−</button><button style="font:11px UIMono,monospace">52</button><button aria-label="Bigger">+</button><span class="d"></span>
+      <button aria-label="Colour"><span style="width:14px;height:14px;border-radius:50%;background:#f3f0e8;box-shadow:inset 0 0 0 1px var(--ln2)"></span></button>
+      <button aria-label="Align"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button>
+      <button aria-label="Capitals" style="font-weight:600">Aa</button><span class="d"></span>
+      <button class="ai">Rewrite</button>
+      <button aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+    </div>
+    <div class="cover"><img src="assets/castle.jpg" alt=""><div class="kick">GATEHOUSE FIREWALL</div><div class="ttl">Medieval Firewall and Moats Rules</div></div>
+    <div class="handle" title="Drag to move">⋮⋮</div>
+    <div class="meta"><span>Share image, 1200 × 630</span><span>Saved</span></div>
+  </div>
+  <div class="slash" id="slash">
+    <input placeholder="Type to filter" value="">
+    <small>Text</small>
+    <button class="on"><i>H</i>Heading<kbd>T</kbd></button>
+    <button><i>h</i>Subheading</button>
+    <button><i>¶</i>Body</button>
+    <small>Shapes and pictures</small>
+    <button><i>▭</i>Rectangle<kbd>R</kbd></button>
+    <button><i>◯</i>Circle<kbd>O</kbd></button>
+    <button><i>▣</i>Photo</button>
+    <button><i>★</i>Icon</button>
+  </div>
+  <div class="dock">
+    <button class="ib" id="plus" title="Add (/)" aria-label="Add">+</button><span class="d"></span>
+    <button class="ib" aria-label="Zoom out">−</button><span class="z">100%</span><button class="ib" aria-label="Zoom in">+</button>
+  </div>
+</main>
+
+<aside class="props">
+  <div class="tabs"><button class="on" data-t="title">Title</button><button data-t="cover">Cover</button></div>
+  <div id="pTitle">
+    <div class="sec">
+      <div class="sh">Text</div>
+      <select class="sel" style="margin-bottom:8px"><option>Archivo Black</option></select>
+      <div class="row"><select class="sel"><option>Regular</option></select><div class="inp"><input value="52"></div></div>
+      <div class="row"><div class="inp"><span>↕</span><input value="1.08"></div><div class="inp"><span>↔</span><input value="−2%"></div></div>
+      <div class="row"><div class="segi"><button class="on"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></svg></button><button><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M5 18h14"/></svg></button><button><svg viewBox="0 0 24 24"><path d="M4 6h16M10 12h10M7 18h13"/></svg></button></div><select class="sel"><option>Solid bar</option><option>Shade when needed</option><option>Nothing</option></select></div>
+    </div>
+    <div class="sec">
+      <div class="sh">Layout</div>
+      <div class="row"><div class="inp"><span>X</span><input value="72"></div><div class="inp"><span>Y</span><input value="362"></div></div>
+      <div class="row"><div class="inp"><span>W</span><input value="663"></div><div class="inp"><span>⟳</span><input value="0°"></div></div>
+    </div>
+    <div class="sec">
+      <div class="sh">Label above<button class="ib" aria-label="Remove">−</button></div>
+      <select class="sel"><option>Category</option><option>Series</option><option>My own words</option></select>
+    </div>
+    <div class="sec">
+      <div class="sh">Colour</div>
+      <div class="row"><div class="inp"><span style="width:12px;height:12px;border-radius:3px;background:#0a0a0a;box-shadow:inset 0 0 0 1px var(--ln2)"></span><input value="0A0A0A"></div><div class="inp"><span style="width:12px;height:12px;border-radius:3px;background:#f3f0e8"></span><input value="F3F0E8"></div></div>
+    </div>
+  </div>
+  <div id="pCover" hidden>
+    <div class="sec"><div class="sh">Size</div><select class="sel"><option>Share image, 1200 × 630</option></select></div>
+    <div class="sec" id="adjust"><div class="sh">Adjust<button class="ib" title="Reset all" aria-label="Reset all">↺</button></div></div>
+    <div class="sec"><div class="sh">Effect<button class="ib" aria-label="Add effect">+</button></div><div class="row"><select class="sel"><option>Film streaks</option></select><div class="inp"><input value="100%"></div></div></div>
+    <div class="sec"><div class="sh">Grain<button class="ib" aria-label="Remove grain">−</button></div>
+      <div class="adj"><label>Amount</label><div class="track"><div class="fill" style="left:0;width:35%"></div><div class="kn" style="left:35%"></div></div><div class="num">35</div></div>
+    </div>
+    <div class="closed" id="closed"></div>
+  </div>
+</aside>
+
+<div class="legend"><b>Mockup v3.1, after Paper</b>Right: Title tab or Cover tab. Sections you have not used stay one quiet line with +, click + to open one. Right-click the cover for the menu. Press / to add</div>
+<div class="ctxm" id="ctxm">
+  <button>Copy<kbd>Ctrl C</kbd></button><button>Paste<kbd>Ctrl V</kbd></button><button>Duplicate<kbd>Ctrl D</kbd></button>
+  <hr><button>Copy style<kbd>Ctrl Alt C</kbd></button><button>Paste style<kbd>Ctrl Alt V</kbd></button>
+  <hr><button>Bring to front<kbd>]</kbd></button><button>Send to back<kbd>[</kbd></button>
+  <hr><button>Hide<kbd>Ctrl Shift H</kbd></button><button>Lock<kbd>Ctrl Shift L</kbd></button>
+  <hr><button>Cut out the subject</button><button>Take colours from the photo</button>
+</div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+const F = ['grayscale(1) contrast(1.1) brightness(.75)', 'grayscale(1) contrast(2)', 'grayscale(1) contrast(3) brightness(1.2)', 'grayscale(1) sepia(1) hue-rotate(180deg) saturate(3) brightness(.7)', 'grayscale(1) contrast(1.4) brightness(.7)', 'grayscale(1) brightness(.55)', 'sepia(.8) brightness(.8)', 'grayscale(1) contrast(1.6) brightness(1.1)'];
+const N = ['Film streaks', 'Halftone', 'Paper', 'Drafting', 'Glitch', 'Quiet mono', 'Woodcut', 'Typewriter'];
+const tile = (f, n, on) => `<button class="tile${on ? ' on' : ''}"><div class="th"><img src="assets/castle.jpg" style="filter:${f}" alt=""><i>Medieval Firewall</i></div>${n}</button>`;
+$('#grid').innerHTML = F.map((f, i) => tile(f, N[i], !i)).join(''); $('#grid2').innerHTML = F.slice(5, 7).map((f, i) => tile(f, N[i + 5])).join('');
+// Figma-style adjust rows: drag the track or type the number; centre-zero tracks fill from the middle
+const rows = [['Light'], ['Brightness', 0], ['Contrast', 12], ['Highlights', -30], ['Shadows', 20], ['Colour'], ['Warmth', 25, 'warm'], ['Saturation', 0], ['Fade', 0, '', 1]];
+const adj = $('#adjust');
+for (const [l, v, cls = '', pos] of rows) {
+  if (v == null) { adj.insertAdjacentHTML('beforeend', `<div class="sub">${l}</div>`); continue; }
+  const r = document.createElement('div'); r.className = 'adj'; r.innerHTML = `<label>${l}</label><div class="track ${cls}">${pos ? '' : '<i class="mid"></i>'}<div class="fill"></div><div class="kn"></div></div><div class="num"></div>`;
+  const tr = r.querySelector('.track'), fill = r.querySelector('.fill'), kn = r.querySelector('.kn'), num = r.querySelector('.num');
+  const show = x => { const p = pos ? x : (x + 100) / 2; kn.style.left = p + '%'; const a = pos ? 0 : Math.min(50, p), b = pos ? p : Math.max(50, p); fill.style.left = a + '%'; fill.style.width = (b - a) + '%'; num.textContent = (x > 0 && !pos ? '+' : '') + x; r.v = x; };
+  show(v);
+  tr.onpointerdown = e => { tr.setPointerCapture(e.pointerId); const mv = ev => { const k = Math.max(0, Math.min(1, (ev.clientX - tr.getBoundingClientRect().left) / tr.offsetWidth)); show(Math.round(pos ? k * 100 : k * 200 - 100)); }; mv(e); tr.onpointermove = mv; tr.onpointerup = () => tr.onpointermove = null; };
+  tr.ondblclick = () => show(0);
+  adj.append(r);
+}
+$$('.tabs button').forEach(b => b.onclick = () => { $$('.tabs button').forEach(x => x.classList.toggle('on', x === b)); $('#pTitle').hidden = b.dataset.t !== 'title'; $('#pCover').hidden = b.dataset.t !== 'cover'; });
+// Paper: unused sections are one line with +; + opens the section with its controls
+const CL = { Shadow: ['Blur', 'Distance'], Outline: ['Width'], Vignette: ['Amount'], Paper: ['Amount'], Scanlines: ['Amount'], Motion: ['Speed'] };
+for (const [k, list] of Object.entries(CL)) {
+  const d = document.createElement('div'); d.innerHTML = `<div class="sh">${k}<button class="ib" aria-label="Add ${k}">+</button></div>`;
+  d.querySelector('button').onclick = () => { const sec = document.createElement('div'); sec.className = 'sec'; sec.innerHTML = `<div class="sh">${k}<button class="ib" aria-label="Remove">−</button></div>` + list.map(l => `<div class="adj"><label>${l}</label><div class="track"><div class="fill" style="left:0;width:40%"></div><div class="kn" style="left:40%"></div></div><div class="num">40</div></div>`).join(''); sec.querySelector('button').onclick = () => { sec.remove(); d.hidden = false; }; $('#closed').before(sec); d.hidden = true; };
+  $('#closed').append(d);
+}
+$('.cover').oncontextmenu = e => { e.preventDefault(); const m = $('#ctxm'); m.style.left = e.clientX + 'px'; m.style.top = Math.min(innerHeight - 360, e.clientY) + 'px'; m.classList.add('on'); };
+document.addEventListener('click', () => $('#ctxm').classList.remove('on'));
+$('#plus').onclick = e => { e.stopPropagation(); $('#slash').classList.toggle('on'); $('#slash input').focus(); };
+document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); $('#slash').classList.add('on'); $('#slash input').focus(); } if (e.key === 'Escape') $('#slash').classList.remove('on'); });
+document.addEventListener('click', e => { if (!e.target.closest('#slash')) $('#slash').classList.remove('on'); });
+</script>
+</body>
+</html>

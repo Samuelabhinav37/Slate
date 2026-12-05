@@ -1,0 +1,87 @@
+// Looks: whole covers (base, subject, text, finish) with a name and tags, filled with your title and photos.
+// Like Higgsfield moodboards and Lightroom presets: pick a vibe, not settings.
+const T = (font, w, o = {}) => ({ on: true, font, w, kicker: true, ...o });
+// Field Notes: one black and white family for a blog series. The photo fills the cover in one of six treatments,
+// the title sits on black bars (WIRED style), the category is a mono kicker. Same frame, only the treatment changes.
+const FN = (id, name, treat, amount, theme, tags) => ({ id: 'fn-' + id, name, series: 'fieldnotes', tags: ['fieldnotes', 'photo', 'editorial', 'mono', ...tags], pair: ['Archivo Black', 400, 'JetBrains Mono'],
+  r: { theme, art: { on: false }, symbol: { on: false }, bg: { type: 'solid' },
+    text: T('Archivo Black', 400, { size: .52, width: .5, leading: .05, tracking: -.1, kfont: 'JetBrains Mono', scrim: 'bar', x: .06, y: .62 }),
+    photo: { treat, amount, bw: true, fill: true, mask: 'rect', rotate: 0, contrast: .15, shadow: false, border: false }, finish: { grain: .22, vignette: .15 } } });
+export const FIELD_NOTES = [
+  FN('halftone', 'Halftone', 'halftone', .04, 'news', ['print', 'light', 'calm']),
+  FN('glitch', 'Glitch', 'glitch', .45, 'monoB', ['dark', 'technical', 'bold']),
+  FN('pixel', 'Pixel noise', 'pixel', .08, 'graphite', ['dark', 'retro', 'technical']),
+  FN('blueprint', 'Drafting', 'blueprint', .5, 'drafting', ['blue', 'technical', 'calm']),
+  FN('xerox', 'Paper / xerox', 'screen', .5, 'news', ['paper', 'print', 'light', 'gritty']),
+  FN('film', 'Film streaks', 'film', .5, 'monoB', ['dark', 'retro', 'calm']),
+];
+export const LOOKS = [
+  ...FIELD_NOTES,
+  { id: 'night-sky', name: 'Night sky', tags: ['dark', 'calm', 'space', 'serif'], pair: ['Fraunces', 600, 'Inter'],
+    r: { theme: 'midnight', art: { style: 'constellation', side: 'right', empty: .55, density: .45 }, decor: { on: true, kind: 'stars', where: 'empty', amount: .5, sparkle: .6, glow: .5 }, gl: { fx: 'bloom', amount: .35 }, text: T('Fraunces', 600, { size: .5, width: .5 }), finish: { grain: .3 } } },
+  { id: 'swiss', name: 'Swiss editorial', tags: ['light', 'bold', 'editorial', 'sans', 'minimal'], pair: ['Archivo', 700, 'JetBrains Mono'],
+    r: { theme: 'paper', bg: { type: 'solid' }, art: { style: 'stripes', side: 'right', empty: .6, weight: .25 }, details: { items: ['rules', 'label'], label: 'No. 01' }, text: T('Archivo', 700, { size: .62, width: .55, tracking: -.15, leading: .1, kfont: 'JetBrains Mono' }), finish: { grain: .12 } } },
+  { id: 'scrapbook', name: 'Scrapbook', tags: ['warm', 'paper', 'photo', 'playful', 'hand'], pair: ['Caveat', 600, 'Inter'],
+    r: { theme: 'sand', layout: { kind: 'scrapbook' }, texture: { kind: 'paper', amount: .9, blend: 'under' }, art: { style: 'blob', side: 'right', empty: .5 }, text: T('Caveat', 600, { size: .6, width: .15, kicker: false }), photo: { treat: 'warm', mask: 'rect', shadow: true, rotate: -4 }, finish: { grain: .25 } } },
+  { id: 'crossword', name: 'Crossword', tags: ['mono', 'editorial', 'photo', 'bold'], pair: ['Archivo Black', 400, 'Archivo'],
+    r: { theme: 'news', layout: { kind: 'crossword' }, art: { on: false }, text: { on: false }, symbol: { on: false }, photo: { treat: 'mono', fill: true, mask: 'rect', rotate: 0 }, finish: { grain: .2 } } },
+  { id: 'soft-grain', name: 'Soft grain', tags: ['warm', 'calm', 'gradient', 'serif'], pair: ['Instrument Serif', 400, 'Inter'],
+    r: { theme: 'rose', bg: { type: 'radial', glow: .7 }, art: { style: 'mesh', side: 'center', empty: .2 }, gl: { fx: 'grainblur', amount: .45 }, text: T('Instrument Serif', 400, { size: .66, width: .6, align: 'center', x: .5 }), symbol: { on: false }, finish: { grain: .55 } } },
+  { id: 'blueprint', name: 'Blueprint', tags: ['dark', 'technical', 'blue', 'sans'], pair: ['Space Grotesk', 600, 'IBM Plex Mono'],
+    r: { theme: 'cobalt', art: { style: 'isometric', side: 'right', empty: .64, weight: .25 }, details: { items: ['ticks', 'label'], label: 'FIG. 01' }, text: T('Space Grotesk', 600, { size: .46, width: .5, kfont: 'IBM Plex Mono' }), finish: { grain: .2 } } },
+  { id: 'terminal', name: 'Terminal', tags: ['dark', 'technical', 'retro', 'mono'], pair: ['JetBrains Mono', 500, 'JetBrains Mono'],
+    r: { theme: 'darknet', art: { style: 'circuit', side: 'right', empty: .5 }, text: T('JetBrains Mono', 500, { size: .4, width: .55, kfont: 'JetBrains Mono' }), finish: { grain: .3, scan: .35, vignette: .3 } } },
+  { id: 'riso', name: 'Riso poster', tags: ['warm', 'bold', 'print', 'sans'], pair: ['Anton', 400, 'Inter'],
+    r: { theme: 'ember', art: { style: 'halftone', side: 'right', empty: .35 }, texture: { kind: 'riso', amount: .6, blend: 'multiply' }, text: T('Anton', 400, { size: .78, width: .56, upper: true, leading: .15 }), finish: { grain: .35 } } },
+  { id: 'magazine', name: 'Magazine', tags: ['light', 'editorial', 'photo', 'serif'], pair: ['Playfair Display', 700, 'Source Sans 3'],
+    r: { theme: 'bone', details: { items: ['magazine'] }, art: { style: 'contours', side: 'right', empty: .7, weight: .2 }, text: T('Playfair Display', 700, { size: .58, width: .5, kfont: 'Source Sans 3' }), photo: { treat: 'original', fill: true }, finish: { grain: .15 } } },
+  { id: 'glass', name: 'Ribbed glass', tags: ['dark', 'modern', 'gradient', 'sans'], pair: ['Geist', 600, 'Geist Mono'],
+    r: { theme: 'plum', art: { style: 'fluid', side: 'right', empty: .3 }, gl: { fx: 'glass', amount: .5 }, details: { items: ['glass'] }, text: T('Geist', 600, { size: .5, width: .5, kfont: 'Geist Mono' }), finish: { grain: .25 } } },
+  { id: 'woodcut', name: 'Woodcut', tags: ['warm', 'print', 'classic', 'serif'], pair: ['Young Serif', 400, 'Inter'],
+    r: { theme: 'sepia', art: { style: 'woodcut', side: 'right', empty: .4 }, texture: { kind: 'kraft', amount: .55, blend: 'multiply' }, text: T('Young Serif', 400, { size: .52, width: .5 }), finish: { grain: .3 } } },
+  { id: 'minimal', name: 'Quiet mono', tags: ['mono', 'minimal', 'calm', 'sans'], pair: ['Inter Tight', 600, 'Inter'],
+    r: { theme: 'monoB', art: { style: 'contours', side: 'right', empty: .72, weight: .2 }, text: T('Inter Tight', 600, { size: .38, width: .45 }), finish: { grain: .2 } } },
+  { id: 'aurora', name: 'Aurora', tags: ['dark', 'calm', 'nature', 'gradient'], pair: ['Newsreader', 600, 'Inter'],
+    r: { theme: 'forest', art: { style: 'waves', side: 'bottom', empty: .4 }, decor: { on: true, kind: 'dust', where: 'empty', amount: .35 }, gl: { fx: 'beams', amount: .45 }, text: T('Newsreader', 600, { size: .5, width: .6, y: .3 }), finish: { grain: .3 } } },
+  { id: 'pop', name: 'Pop bars', tags: ['bold', 'colourful', 'playful', 'sans'], pair: ['Bricolage Grotesque', 700, 'Inter'],
+    r: { theme: 'signal', art: { style: 'bars', side: 'right', barLayout: 'radial', empty: .3 }, text: T('Bricolage Grotesque', 700, { size: .52, width: .36, tracking: -.1 }), finish: { grain: .2 } } },
+  { id: 'didot', name: 'Classic Didot', tags: ['light', 'classic', 'serif', 'calm'], pair: ['GFS Didot', 400, 'Inter'],
+    r: { theme: 'paper', art: { style: 'ring', side: 'right', empty: .5, weight: .15 }, details: { items: ['corners'] }, text: T('GFS Didot', 400, { size: .58, width: .5 }), finish: { grain: .12 } } },
+  { id: 'pixel', name: 'Pixel arcade', tags: ['dark', 'retro', 'bold', 'playful'], pair: ['Press Start 2P', 400, 'JetBrains Mono'],
+    r: { theme: 'noir', art: { style: 'dithergrad', side: 'right', empty: .55 }, text: T('Press Start 2P', 400, { size: .3, width: .62, leading: .6, kfont: 'JetBrains Mono' }), finish: { grain: .1, scan: .25 } } },
+  { id: 'mosaic', name: 'Tile mosaic', tags: ['warm', 'pattern', 'playful', 'serif'], pair: ['Young Serif', 400, 'Inter'],
+    r: { theme: 'terra', art: { style: 'truchet', side: 'right', empty: .55, weight: .35 }, text: T('Young Serif', 400, { size: .5, width: .45 }), finish: { grain: .25 } } },
+  { id: 'cells', name: 'Cells', tags: ['light', 'calm', 'nature', 'sans'], pair: ['Geist', 600, 'Geist Mono'],
+    r: { theme: 'mint', art: { style: 'voronoi', side: 'right', empty: .55, weight: .3 }, text: T('Geist', 600, { size: .5, width: .45, kfont: 'Geist Mono' }), finish: { grain: .15 } } },
+  { id: 'topo', name: 'Topo map', tags: ['dark', 'nature', 'technical', 'sans'], pair: ['IBM Plex Sans', 600, 'IBM Plex Mono'],
+    r: { theme: 'forest', art: { style: 'terrain', side: 'right', empty: .5, density: .5 }, details: { items: ['ticks', 'label'], label: 'N 47°' }, text: T('IBM Plex Sans', 600, { size: .48, width: .45, kfont: 'IBM Plex Mono' }), finish: { grain: .2 } } },
+  { id: 'hypno', name: 'Spiral', tags: ['bold', 'playful', 'colourful', 'sans'], pair: ['Syne', 700, 'Inter'],
+    r: { theme: 'coral', art: { style: 'spiral', side: 'right', empty: .55, weight: .4 }, text: T('Syne', 700, { size: .52, width: .42 }), finish: { grain: .2 } } },
+  { id: 'orbit', name: 'Orbit', tags: ['dark', 'space', 'calm', 'sans'], pair: ['Sora', 600, 'Fira Code'],
+    r: { theme: 'midnight', art: { style: 'orbit', side: 'right', empty: .55 }, decor: { on: true, kind: 'dust', where: 'empty', amount: .35 }, text: T('Sora', 600, { size: .46, width: .45, kfont: 'Fira Code' }), finish: { grain: .2 } } },
+  { id: 'target', name: 'Bullseye', tags: ['light', 'bold', 'minimal', 'serif'], pair: ['Gloock', 400, 'Inter'],
+    r: { theme: 'bone', art: { style: 'concentric', side: 'right', empty: .6, weight: .3 }, text: T('Gloock', 400, { size: .52, width: .45 }), finish: { grain: .15 } } },
+  { id: 'sunburst', name: 'Sunburst', tags: ['warm', 'bold', 'retro', 'serif'], pair: ['Shrikhand', 400, 'Inter'],
+    r: { theme: 'ochre', art: { style: 'burst', side: 'right', empty: .6 }, text: T('Shrikhand', 400, { size: .44, width: .42 }), finish: { grain: .3 } } },
+  { id: 'warp', name: 'Warp field', tags: ['dark', 'technical', 'bold', 'sans'], pair: ['Unbounded', 600, 'Inter'],
+    r: { theme: 'graphite', art: { style: 'warp', side: 'right', empty: .6 }, text: T('Unbounded', 600, { size: .4, width: .45 }), finish: { grain: .2, vignette: .25 } } },
+  { id: 'graph', name: 'Graph paper', tags: ['light', 'technical', 'minimal', 'mono'], pair: ['JetBrains Mono', 500, 'Inter'],
+    r: { theme: 'sky', art: { style: 'grid', side: 'right', empty: .5, weight: .2 }, details: { items: ['label'], label: 'FIG. 02' }, text: T('JetBrains Mono', 500, { size: .4, width: .5 }), finish: { grain: .1 } } },
+  { id: 'polka', name: 'Polka', tags: ['light', 'playful', 'pattern', 'sans'], pair: ['Bricolage Grotesque', 700, 'Inter'],
+    r: { theme: 'lilac', art: { style: 'dots', side: 'right', empty: .7 }, text: T('Bricolage Grotesque', 700, { size: .5, width: .34 }), finish: { grain: .15 } } },
+  { id: 'band', name: 'Colour band', tags: ['bold', 'minimal', 'colourful', 'sans'], pair: ['Bebas Neue', 400, 'Inter'],
+    r: { theme: 'cobalt', art: { style: 'band', side: 'right', empty: .7 }, text: T('Bebas Neue', 400, { size: .7, width: .34, upper: true }), finish: { grain: .2 } } },
+  { id: 'ribbon', name: 'Silk ribbon', tags: ['dark', 'calm', 'elegant', 'serif'], pair: ['Cormorant', 600, 'Inter'],
+    r: { theme: 'plum', art: { style: 'ribbon', side: 'right', empty: .55 }, gl: { fx: 'bloom', amount: .3 }, text: T('Cormorant', 600, { size: .56, width: .45 }), finish: { grain: .2 } } },
+  { id: 'fan', name: 'Fan lines', tags: ['light', 'editorial', 'calm', 'serif'], pair: ['Newsreader', 600, 'Inter'],
+    r: { theme: 'sand', art: { style: 'fan', side: 'right', empty: .55, weight: .25 }, text: T('Newsreader', 600, { size: .5, width: .45 }), finish: { grain: .25, paper: .3 } } },
+  { id: 'typewriter', name: 'Typewriter', tags: ['warm', 'paper', 'retro', 'mono'], pair: ['Special Elite', 400, 'JetBrains Mono'],
+    r: { theme: 'bone', bg: { type: 'solid' }, art: { on: false }, texture: { kind: 'paper', amount: .9, blend: 'under' }, details: { items: ['label'], label: 'MEMO' }, text: T('Special Elite', 400, { size: .48, width: .62, kfont: 'JetBrains Mono' }), finish: { grain: .3 } } },
+];
+
+// numbers that make a look stronger or weaker, like Lightroom's preset Amount (0 to 200%)
+export const STRENGTH = ['finish.grain', 'finish.vignette', 'finish.scan', 'finish.paper', 'finish.grunge', 'finish.fxAmount', 'gl.amount', 'decor.amount', 'texture.amount', 'bg.glow'];
+const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+const set = (o, p, v) => { const k = p.split('.'), last = k.pop(); k.reduce((a, x) => a[x], o)[last] = v; };
+export function strengthBase(r) { const b = {}; for (const p of STRENGTH) { const v = get(r, p); if (typeof v === 'number') b[p] = v; } return b; }
+export function setStrength(r, base, k) { for (const [p, v] of Object.entries(base)) set(r, p, Math.min(1, Math.max(0, v * k))); return r; }

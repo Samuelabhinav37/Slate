@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Slate mockup: home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="assets/kai/kai.css"><link rel="stylesheet" href="assets/kai/kai-chat.css">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:UI;src:url(../../fonts/inter-latin-wght-normal.woff2);font-weight:100 900}
+@font-face{font-family:UIMono;src:url(../../fonts/jetbrains-mono-latin.woff2)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0c0c0e;--rail:#08080a;--pn:#121215;--pn2:#18181c;--pn3:#202026;--ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.12);--ln3:rgba(255,255,255,.22);--tx:#f2f2f3;--dim:#9a9aa2;--faint:#76767f;--hi:#f4f4f5}
+html,body{margin:0}body{min-height:100vh}
+body{--ff:'Geist';background:var(--bg);color:var(--tx);font:13px/1.4 var(--ff),system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.mono{font-family:UIMono,monospace;font-size:11.5px}
+/* rail */
+.rail{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:16px 0 12px;gap:4px}
+.logo{margin-bottom:28px}.logo img{display:block;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.new{width:40px;height:40px;display:grid;place-items:center;padding:0;border-radius:50%;border:0;background:var(--hi);color:#0b0b0c;font-size:20px;line-height:1;margin-bottom:20px;transition:transform .15s}.new:hover{transform:scale(1.06)}
+.rail .it{width:60px;height:56px;border:0;background:none;border-radius:12px;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px}
+.rail .it svg{width:24px;height:24px}.rail .it .f,.rail .it.on .o{display:none}.rail .it.on .f{display:block}
+.rail .it:hover{color:var(--dim);background:rgba(255,255,255,.03)}
+.rail .it.on{color:var(--tx);background:rgba(255,255,255,.08)}
+.rail .grow{flex:1}
+/* page */
+main{padding:0 24px;width:100%}
+#vHome{min-height:calc(100vh - 64px);display:flex;flex-direction:column;justify-content:center;padding-bottom:64px}
+#vDesigns{max-width:1440px;margin:0 auto;padding-right:24px}
+.top{height:64px;display:flex;align-items:center;gap:12px}
+.top .sp{flex:1}
+.search{width:260px;height:38px;border:0;background:var(--pn2);transition:width .2s,background .15s;border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;color:var(--faint);cursor:text}
+.search:hover{background:var(--pn3)}.search:focus-within{background:var(--pn3);width:320px}
+.search input{border:0;background:none;outline:0;flex:1;min-width:0}
+.search input::placeholder{color:var(--faint)}
+.search kbd{font:10.5px UIMono,monospace;color:var(--faint);background:rgba(255,255,255,.06);border-radius:4px;padding:2px 5px}
+.me{position:relative}
+.av{width:38px;height:38px;border-radius:50%;border:0;background:var(--pn2);display:grid;place-items:center;color:var(--dim);padding:0}
+.av:hover{color:var(--tx);background:var(--pn3)}
+.avm{position:absolute;right:0;top:40px;z-index:6;width:240px;background:var(--pn2);border:1px solid var(--ln2);border-radius:10px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.5);display:none}
+.avm.on{display:block}
+.avm .who{padding:8px 10px;font-weight:500}.avm .who small{display:block;color:var(--faint);font-weight:400;font-size:12px;margin-top:2px}
+.avm button{display:block;width:100%;height:30px;text-align:left;padding:0 10px;border:0;background:none;border-radius:6px}
+.avm button:hover:not(:disabled){background:rgba(255,255,255,.06)}.avm button:disabled{color:var(--faint);cursor:default}
+.avm hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
+.top{transition:none}
+/* hero */
+.hero{padding:0 0 40px;display:grid;justify-items:center;gap:32px}
+.hero h1{margin:0;font-size:44px;font-weight:550;letter-spacing:-.025em;line-height:1.1;text-align:center}
+.ask{width:min(720px,100%);background:#16161a;border-radius:20px;padding:18px 18px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 40px rgba(0,0,0,.35);transition:box-shadow .2s}
+.ask:focus-within{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 0 1px rgba(255,255,255,.14),0 12px 40px rgba(0,0,0,.35)}
+.ask textarea{width:100%;border:0;background:none;outline:0;resize:none;font-size:16px;min-height:52px}
+.ask textarea::placeholder{color:var(--faint)}
+.ask .row{display:flex;align-items:center;gap:8px}
+.ask .row .sp{flex:1}
+.q{height:32px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.q:hover{color:var(--tx);background:rgba(255,255,255,.06)}
+.q .chev{opacity:.6;margin-left:-2px}
+.pri{height:32px;padding:0 16px;border:0;background:var(--hi);color:#0b0b0c;border-radius:8px;font-weight:600}
+.go{width:36px;height:36px;border:0;border-radius:50%;background:var(--hi);color:#0b0b0c;display:grid;place-items:center;transition:transform .15s}.go:hover{transform:scale(1.06)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{height:28px;padding:0 12px;border:1px solid var(--ln);background:none;border-radius:14px;color:var(--dim)}
+.chip:hover{color:var(--tx);border-color:var(--ln2)}
+/* size row: small drawn objects, no cards, after Canva's design types */
+.icons{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:-4px}
+.ic{width:112px;border:0;background:none;padding:8px 0;display:grid;justify-items:center;gap:10px;color:var(--dim);font-size:13px;border-radius:12px}
+.ic svg{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.ic:hover{color:var(--tx)}.ic:hover svg{transform:translateY(-4px) scale(1.04)}
+.ic:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+/* size cards: a small scene of where the cover ends up */
+.uses{max-width:1120px;margin:0 auto}
+.ugrid{display:grid;grid-template-columns:repeat(8,1fr);gap:16px}
+.use{border:0;background:none;padding:0;text-align:left;color:var(--tx)}
+.use .sc{height:104px;border-radius:14px;background:var(--pn);border:1px solid var(--ln);display:grid;place-items:center;overflow:hidden;transition:background .15s,border-color .15s}
+.use:hover .sc{background:var(--pn2);border-color:var(--ln2)}
+.use:hover .sc>*{transform:translateY(-3px)}
+.use .sc>*{transition:transform .2s;zoom:.5}
+.use b{display:block;font-weight:500;margin-top:10px;font-size:13px;text-align:center;color:var(--dim)}
+.use:hover b{color:var(--tx)}
+.use small{display:block;color:var(--faint);margin-top:2px}
+.ph{background:url(assets/lake.jpg) center/cover}
+.ph::after{content:'';display:block}
+.ln{height:5px;border-radius:3px;background:var(--ln3)}
+/* link preview */
+.lp{width:200px;border-radius:8px;background:var(--pn3);overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.lp .ph{height:105px}.lp .tx{padding:8px 10px;display:grid;gap:5px}
+/* browser */
+.br{width:220px;border-radius:8px;background:var(--pn3);overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.br .bar{height:16px;display:flex;gap:4px;align-items:center;padding:0 7px}.br .bar i{width:5px;height:5px;border-radius:50%;background:var(--ln3)}
+.br .ph{height:92px}.br .tx{padding:8px 10px;display:grid;gap:5px}
+/* phone */
+.pn{width:84px;height:150px;border-radius:14px;background:var(--pn3);padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.4);display:grid;gap:5px;align-content:start;margin-top:30px}
+.pn .ph{border-radius:4px}.pn.ig .ph{height:96px}.pn.sq .ph{height:72px}
+.pn.st{height:150px;margin-top:0}.pn.st .ph{height:138px;border-radius:9px}
+/* video */
+.vd{width:212px;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.4);background:var(--pn3)}
+.vd .ph{height:119px;display:grid;place-items:center}.vd .ph::after{width:34px;height:24px;border-radius:7px;background:rgba(12,12,14,.75) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 10%27%3E%3Cpath d=%27M3 2l5 3-5 3z%27 fill=%27white%27/%3E%3C/svg%3E") center/12px no-repeat}
+.vd .tx{padding:7px 9px;display:grid;gap:5px}
+/* email */
+.em{width:180px;border-radius:8px;background:var(--pn3);padding:10px;box-shadow:0 6px 20px rgba(0,0,0,.4);display:grid;gap:6px;margin-top:34px}
+.em .ph{height:58px;border-radius:4px}
+/* sizes: each tile draws its real shape */
+.sizes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.sz{width:104px;border:0;background:none;padding:0;display:grid;justify-items:center;gap:8px;color:var(--dim)}
+.sz .box{width:104px;height:80px;border-radius:12px;background:var(--pn);border:1px solid var(--ln);display:grid;place-items:center}
+.sz .box i{display:block;border:1.5px solid var(--dim);border-radius:3px}
+.sz:hover .box{background:var(--pn2);border-color:var(--ln2)}.sz:hover{color:var(--tx)}.sz:hover .box i{border-color:var(--tx)}
+.sz small{display:block;color:var(--faint);margin-top:-6px}
+/* sections */
+section{margin-top:40px}
+h2{font-size:17px;font-weight:550;margin:0 0 16px;display:flex;align-items:center}
+h2 a{margin-left:auto;font-size:13px;font-weight:400;color:var(--dim);text-decoration:none}
+h2 a:hover{color:var(--tx)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:24px 20px}
+.card{position:relative;cursor:pointer}
+.th{position:relative;aspect-ratio:1200/630;border-radius:10px;overflow:hidden;background:var(--pn);border:1px solid var(--ln)}
+.th.sq{aspect-ratio:1}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th .t{position:absolute;left:8%;bottom:12%;right:8%;font-weight:800;font-size:15px;line-height:1.05;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.th .t.bar span{background:#f3f0e8;color:#111;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 4px;text-shadow:none}
+.card:hover .th{border-color:var(--ln3)}
+.name{margin-top:10px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{color:var(--faint);font-size:12px;margin-top:2px}
+.more{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:8px;border:0;background:rgba(12,12,14,.8);color:var(--tx);opacity:0}
+.card:hover .more,.more:focus{opacity:1}
+.menu{position:absolute;top:40px;right:8px;z-index:5;width:180px;background:var(--pn2);border:1px solid var(--ln2);border-radius:10px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.5);display:none}
+.menu.on{display:block}
+.menu button{display:block;width:100%;height:30px;text-align:left;padding:0 10px;border:0;background:none;border-radius:6px}
+.menu button:hover{background:rgba(255,255,255,.06)}
+.menu hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
+.menu .del{color:#ff8a8a}
+/* your designs: every cover in its real shape inside a same-size tile */
+.tile{height:200px;border-radius:12px;background:var(--pn);border:1px solid var(--ln);display:grid;place-items:center;padding:16px}
+.tile .th{max-width:100%;max-height:100%;border-radius:4px;border:0;box-shadow:0 2px 12px rgba(0,0,0,.4)}
+.tile .t{font-size:13px}
+.card:hover .tile{border-color:var(--ln2);background:var(--pn2)}
+.tabs{display:flex;gap:4px;margin-left:24px}
+.tabs button{height:28px;padding:0 12px;border:0;background:none;border-radius:8px;color:var(--dim);font-size:13px;font-weight:400}
+.tabs button:hover{color:var(--tx)}.tabs button.on{background:rgba(255,255,255,.08);color:var(--tx)}
+.sort{margin-left:auto;height:28px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--dim);font-size:13px;font-weight:400;display:flex;align-items:center;gap:6px}
+.sort:hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.pt{font-size:28px;font-weight:550;letter-spacing:-.01em;margin:24px 0 20px}
+.bar2{margin-bottom:24px}
+/* looks row */
+.row4{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.lk .th{aspect-ratio:1200/630}
+.lk .name{font-weight:400;color:var(--dim)}
+.legend{position:fixed;right:16px;bottom:16px;width:280px;background:var(--pn2);border:0;border-radius:10px;padding:10px 12px;color:var(--dim);font-size:12px;line-height:1.5}
+.legend b{display:block;color:var(--tx);margin-bottom:2px}
+/* size picker */
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:9}
+.dlg.on{display:grid}
+.dlg .in{width:min(880px,92vw);max-height:80vh;overflow:auto;background:var(--pn);border:1px solid var(--ln2);border-radius:16px;display:grid;grid-template-columns:200px 1fr}
+.dlg nav{padding:20px 12px;border-right:1px solid var(--ln);display:grid;align-content:start;gap:2px}
+.dlg nav button{height:32px;text-align:left;padding:0 12px;border:0;background:none;border-radius:8px;color:var(--dim)}
+.dlg nav button.on{background:rgba(255,255,255,.08);color:var(--tx)}
+.dlg .list{padding:20px 24px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-content:start}
+.dlg h3{grid-column:1/-1;margin:0 0 4px;font-size:15px;font-weight:550;display:flex}
+.dlg h3 button{margin-left:auto;border:0;background:none;color:var(--dim);font-size:18px}
+.custom{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--ln);color:var(--dim)}
+.custom input{width:88px;height:32px;border:1px solid var(--ln2);background:var(--pn2);border-radius:8px;padding:0 10px}
+/* chosen size, photo */
+.ic.on{color:var(--tx)}.ic.on svg{transform:translateY(-4px) scale(1.04)}
+.ic.on span{box-shadow:0 2px 0 var(--hi)}
+.q img{width:20px;height:20px;border-radius:4px;object-fit:cover}
+.q .x{margin-left:2px;opacity:.6;font-size:15px;line-height:1}
+.kc-launch{--kc-kai:52px}
+.hero h1 .w{display:inline-block;opacity:0;transform:translateY(.4em);filter:blur(8px);animation:rise .9s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes rise{to{opacity:1;transform:none;filter:blur(0)}}
+.ask{animation:fadeUp .8s .55s cubic-bezier(.2,.8,.2,1) both}.icons{animation:fadeUp .8s .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}}
+@media (prefers-reduced-motion:reduce){.hero h1 .w,.ask,.icons{animation:none;opacity:1;transform:none;filter:none}}
+</style></head>
+<body>
+<nav class="rail" aria-label="Main">
+  <div class="logo"><img src="../../icon.svg" width="34" height="34" alt="Slate"></div>
+  <button class="new" aria-label="New cover" id="newBtn"><svg width="20" height="20" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></button>
+  <button class="it on" data-v="home"><svg aria-hidden="true" class="o" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"/></svg><svg aria-hidden="true" class="f" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M224,120v96a8,8,0,0,1-8,8H160a8,8,0,0,1-8-8V164a4,4,0,0,0-4-4H108a4,4,0,0,0-4,4v52a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a16,16,0,0,1,4.69-11.31l80-80a16,16,0,0,1,22.62,0l80,80A16,16,0,0,1,224,120Z"/></svg>Home</button>
+  <button class="it" data-v="designs"><svg aria-hidden="true" class="o" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M216,72H130.67L102.93,51.2a16.12,16.12,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V200a16,16,0,0,0,16,16H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72Zm0,128H40V64H93.33L123.2,86.4A8,8,0,0,0,128,88h88Z"/></svg><svg aria-hidden="true" class="f" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M232,88V200.89A15.13,15.13,0,0,1,216.89,216H40a16,16,0,0,1-16-16V64A16,16,0,0,1,40,48H93.33a16.12,16.12,0,0,1,9.6,3.2L130.67,72H216A16,16,0,0,1,232,88Z"/></svg>Designs</button>
+  <button class="it"><svg aria-hidden="true" class="o" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"/></svg><svg aria-hidden="true" class="f" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M120,56v48a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V56A16,16,0,0,1,56,40h48A16,16,0,0,1,120,56Zm80-16H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm-96,96H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm96,0H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Z"/></svg>Looks</button>
+  <button class="it"><svg aria-hidden="true" class="o" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z"/></svg><svg aria-hidden="true" class="f" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM156,88a12,12,0,1,1-12,12A12,12,0,0,1,156,88Zm60,112H40V160.69l46.34-46.35a8,8,0,0,1,11.32,0h0L165,181.66a8,8,0,0,0,11.32-11.32l-17.66-17.65L173,138.34a8,8,0,0,1,11.31,0L216,170.07V200Z"/></svg>Photos</button>
+  <div class="grow"></div>
+  <button class="it"><svg aria-hidden="true" class="o" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm109.94-52.79a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A112.1,112.1,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.62a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21Zm-15,34.91-28.57,16.25a8,8,0,0,0-3,3c-.58,1-1.19,2.06-1.81,3.06a7.94,7.94,0,0,0-1.22,4.21l-.15,32.25a95.89,95.89,0,0,1-25.37,14.3L134,199.13a8,8,0,0,0-3.91-1h-.19c-1.21,0-2.43,0-3.64,0a8.08,8.08,0,0,0-4.1,1l-28.84,16.1A96,96,0,0,1,67.88,201l-.11-32.2a8,8,0,0,0-1.22-4.22c-.62-1-1.23-2-1.8-3.06a8.09,8.09,0,0,0-3-3.06l-28.6-16.29a90.49,90.49,0,0,1,0-28.26L61.67,97.63a8,8,0,0,0,3-3c.58-1,1.19-2.06,1.81-3.06a7.94,7.94,0,0,0,1.22-4.21l.15-32.25a95.89,95.89,0,0,1,25.37-14.3L122,56.87a8,8,0,0,0,4.1,1c1.21,0,2.43,0,3.64,0a8.08,8.08,0,0,0,4.1-1l28.84-16.1A96,96,0,0,1,188.12,55l.11,32.2a8,8,0,0,0,1.22,4.22c.62,1,1.23,2,1.8,3.06a8.09,8.09,0,0,0,3,3.06l28.6,16.29A90.49,90.49,0,0,1,222.9,142.12Z"/></svg><svg aria-hidden="true" class="f" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M237.94,107.21a8,8,0,0,0-3.89-5.4l-29.83-17-.12-33.62a8,8,0,0,0-2.83-6.08,111.91,111.91,0,0,0-36.72-20.67,8,8,0,0,0-6.46.59L128,41.85,97.88,25a8,8,0,0,0-6.47-.6A111.92,111.92,0,0,0,54.73,45.15a8,8,0,0,0-2.83,6.07l-.15,33.65-29.83,17a8,8,0,0,0-3.89,5.4,106.47,106.47,0,0,0,0,41.56,8,8,0,0,0,3.89,5.4l29.83,17,.12,33.63a8,8,0,0,0,2.83,6.08,111.91,111.91,0,0,0,36.72,20.67,8,8,0,0,0,6.46-.59L128,214.15,158.12,231a7.91,7.91,0,0,0,3.9,1,8.09,8.09,0,0,0,2.57-.42,112.1,112.1,0,0,0,36.68-20.73,8,8,0,0,0,2.83-6.07l.15-33.65,29.83-17a8,8,0,0,0,3.89-5.4A106.47,106.47,0,0,0,237.94,107.21ZM128,168a40,40,0,1,1,40-40A40,40,0,0,1,128,168Z"/></svg>Settings</button>
+</nav>
+
+<main>
+  <div class="top"><div class="sp"></div>
+    <label class="search"><svg width="17" height="17" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg><input placeholder="Search" aria-label="Search covers, looks and photos"><kbd>Ctrl K</kbd></label>
+    <div class="me"><button class="av" id="avBtn" aria-label="Account" aria-haspopup="menu"><svg width="20" height="20" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z"/></svg></button>
+      <div class="avm" id="avm" role="menu"><div class="who">On this device<small>Covers are saved in this browser</small></div><hr><button role="menuitem">Settings</button><button role="menuitem">AI key</button><button role="menuitem">Keyboard shortcuts</button><button role="menuitem">Help</button><hr><button role="menuitem" disabled>Sign in, coming later</button></div></div>
+  </div>
+
+  <div id="vHome">
+  <div class="hero">
+    <h1 id="heroT">Make a cover for your next post</h1>
+    <div class="ask">
+      <textarea placeholder="Paste your post title, or a few lines from it"></textarea>
+      <div class="row">
+        <button class="q" id="photoBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg><span id="photoLbl">Add photo</span></button><input type="file" id="photoIn" accept="image/*" hidden>
+        <button class="q" id="sizeBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg><span id="sizeLbl">Size</span><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="sp"></div>
+        <button class="go" aria-label="Start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+    </div>
+    </div>
+  <div class="icons" id="sizes" aria-label="Start with a size"></div><a href="#" id="allSizes" hidden></a>
+
+  </div>
+  <div id="vDesigns" hidden>
+    <h1 class="pt">Your designs</h1>
+    <h2 class="bar2"><span class="tabs" style="margin-left:0" role="tablist"><button class="on">All</button><button>Blog</button><button>Social</button><button>Video</button></span><button class="sort">Last edited<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button></h2>
+    <div class="grid" id="mine"></div>
+  </div>
+</main>
+
+<div class="dlg" id="dlg"><div class="in">
+  <nav><button class="on">Blog post</button><button>Social post</button><button>Dev platforms</button><button>Newsletter</button><button>Video</button><button>App or store</button><button>Print</button></nav>
+  <div class="list" id="dlist"></div>
+</div></div>
+
+
+
+<script src="assets/kai/kai-life.js"></script><script src="assets/kai/kai-watch.js"></script><script src="assets/kai/kai-chat.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const box = (w, h, m = 44) => { const k = m / Math.max(w, h); return `<i style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></i>`; };
+const G = (id, a, b, x2 = 1, y2 = 1) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+const SH = '<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".35"/></filter>';
+const svg = (inner, defs = '') => `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs>${SH}${defs}</defs><g filter="url(#sh)">${inner}</g></svg>`;
+const USE = [
+  ['Link preview', svg(`<rect x="7" y="13" width="50" height="40" rx="6" fill="#f4f4f7"/><path d="M7 19a6 6 0 0 1 6-6h38a6 6 0 0 1 6 6v17H7z" fill="url(#g1)"/><circle cx="45" cy="21" r="4" fill="#ffe27a"/><path d="M7 36l13-11 9 7 8-6 20 10z" fill="#ffffff" opacity=".55"/><rect x="12" y="41" width="30" height="3.5" rx="1.7" fill="#c9c9d3"/><rect x="12" y="47" width="20" height="3" rx="1.5" fill="#dedee6"/>`, G('g1', '#4aa8ff', '#7b61ff'))],
+  ['Blog header', svg(`<rect x="5" y="11" width="54" height="42" rx="6" fill="#ffffff"/><path d="M5 17a6 6 0 0 1 6-6h42a6 6 0 0 1 6 6v3H5z" fill="#ff8a3d"/><circle cx="11" cy="15.5" r="1.6" fill="#fff"/><circle cx="16" cy="15.5" r="1.6" fill="#fff"/><circle cx="21" cy="15.5" r="1.6" fill="#fff"/><rect x="10" y="24" width="44" height="14" rx="2.5" fill="url(#g2)"/><path d="M10 38l12-8 8 5 7-4 17 7z" fill="#fff" opacity=".5"/><rect x="10" y="42" width="34" height="3.5" rx="1.7" fill="#d4d4dc"/><rect x="10" y="48" width="24" height="3" rx="1.5" fill="#e4e4ea"/>`, G('g2', '#ffb347', '#ff6b3d', 1, 0))],
+  ['Instagram post', svg(`<rect x="17" y="5" width="30" height="54" rx="7" fill="#f6f6f9"/><rect x="21" y="13" width="22" height="26" rx="3" fill="url(#g3)"/><circle cx="32" cy="26" r="6" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="38.5" cy="18" r="1.4" fill="#fff"/><rect x="21" y="43" width="16" height="3" rx="1.5" fill="#cfcfd8"/><rect x="21" y="49" width="11" height="3" rx="1.5" fill="#e0e0e7"/><rect x="28" y="8" width="8" height="2" rx="1" fill="#d9d9e0"/>`, G('g3', '#ffb03d', '#e8407a'))],
+  ['Story', svg(`<rect x="19" y="4" width="26" height="56" rx="7" fill="url(#g4)"/><rect x="23" y="9" width="8" height="2" rx="1" fill="#fff"/><rect x="33" y="9" width="8" height="2" rx="1" fill="#fff" opacity=".5"/><circle cx="32" cy="30" r="7.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="32" cy="30" r="4.5" fill="#fff" opacity=".9"/><rect x="23" y="49" width="18" height="5" rx="2.5" fill="#fff" opacity=".35"/>`, G('g4', '#9b5cf6', '#ec4f8f', 0, 1))],
+  ['YouTube thumbnail', svg(`<rect x="5" y="14" width="54" height="34" rx="9" fill="url(#g5)"/><path d="M27 23.5l12 7.5-12 7.5z" fill="#fff"/><rect x="11" y="52" width="42" height="3" rx="1.5" fill="#5a5a66"/><rect x="11" y="52" width="18" height="3" rx="1.5" fill="#ff4d4d"/>`, G('g5', '#ff5a4e', '#d92a2a'))],
+  ['Square post', svg(`<rect x="10" y="10" width="44" height="44" rx="9" fill="url(#g6)"/><circle cx="41" cy="22" r="5" fill="#fff3a6"/><path d="M10 43l14-14 10 9 7-6 13 11v2a9 9 0 0 1-9 9H19a9 9 0 0 1-9-9z" fill="#fff" opacity=".55"/>`, G('g6', '#18c2a8', '#2f86ff'))],
+  ['Email header', svg(`<rect x="7" y="18" width="50" height="34" rx="5" fill="#f5b333"/><rect x="13" y="9" width="38" height="30" rx="3" fill="#ffffff"/><rect x="16" y="12" width="32" height="10" rx="2" fill="url(#g7)"/><rect x="16" y="25" width="22" height="2.6" rx="1.3" fill="#d4d4dc"/><path d="M7 23l25 16 25-16v24a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5z" fill="#ffc94f"/><path d="M7 47l19-13M57 47L38 34" stroke="#e59e1a" stroke-width="1.5"/>`, G('g7', '#4aa8ff', '#18c2a8', 1, 0))],
+  ['Custom size', svg(`<rect x="9" y="9" width="46" height="46" rx="12" fill="#ebe7ff"/><path d="M21 27v-6h6M43 27v-6h-6M21 37v6h6M43 37v6h-6" fill="none" stroke="#6d4dff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`)],
+];
+$('#sizes').innerHTML = USE.map(([n, ic]) => `<button class="ic">${ic}<span>${n}</span></button>`).join('');
+const openSizes = () => $('#dlg').classList.add('on');
+$('#allSizes').onclick = $('#sizeBtn').onclick = openSizes;
+
+// Kai: what it knows about each size, in its own short voice
+const TIP = {
+  'Link preview': 'This is the picture people see when you paste your link in LinkedIn, X, Slack or a chat. Some apps crop it to a square, so I keep your title near the middle',
+  'Blog header': 'Blog headers are wide. Phones cut off the sides, so I keep the title in the middle third',
+  'Instagram post': 'This is the tallest feed post Instagram allows. Your profile grid trims the top and bottom a little, so nothing important goes there',
+  'Story': 'In a story your name sits at the top and the reply bar at the bottom. I keep the words in the middle',
+  'YouTube thumbnail': 'Thumbnails show up tiny on phones. Three or four big words work best, and the video length covers the bottom right corner',
+  'Square post': 'Square works on almost every feed. A safe pick if you are not sure',
+  'Email header': 'Some email apps hide images until the reader allows them, so the email should still make sense without it',
+};
+const KB = [
+  { id: 'size', keywords: ['size', 'sizes', 'which', 'where', 'platform', 'dimensions'], reply: 'Tell me where the post is going and I’ll pick the size. A blog wants a Blog header and a Link preview. Instagram wants an Instagram post or a Story.' },
+  { id: 'good', keywords: ['good', 'tips', 'better', 'look', 'nice', 'cover'], reply: 'A good cover has one idea. A short title, big type, one photo and plenty of quiet space around the words.' },
+  { id: 'photo', keywords: ['photo', 'image', 'picture', 'own', 'upload'], reply: 'Add your own with Add photo, or leave it to me and I’ll find one that fits your topic.' },
+  { id: 'font', keywords: ['font', 'fonts', 'type', 'text', 'title'], reply: 'Big titles read best in a bold sans. I keep it to one font and at most two sizes.' },
+  { id: 'colour', keywords: ['colour', 'color', 'colours', 'colors'], reply: 'I take the colours from your photo, so the title and the picture belong together.' },
+];
+const chat = KaiChat({
+  kb: KB, launcher: 'corner', kaiSrc: 'assets/kai/', storageKey: 'kai-watch-slate',
+  hello: { title: 'Hi, I’m Kai.', text: 'Tell me what your post is about and I’ll help you pick a size and a look.' },
+  chips: [{ label: 'Which size do I need?', topic: 'size' }, { label: 'What makes a good cover?', topic: 'good' }, { label: 'Can I use my own photo?', topic: 'photo' }],
+  placeholder: 'Ask about covers', status: 'Here to help with covers', welcome: 'Need a hand with your cover?',
+});
+// after the click: the click itself folds whatever bubble was up (kai-watch.js)
+const say = (t, how = 'found') => setTimeout(() => { chat.say(t, 2500 + t.length * 45); chat.kai.react(how, t.length); }, 50);
+
+// size icons pick the size for the box above
+let size = '';
+document.querySelectorAll('#sizes .ic').forEach(b => b.onclick = () => {
+  const n = b.querySelector('span').textContent;
+  if (n === 'Custom size') return openSizes();
+  size = n; $('#sizeLbl').textContent = n;
+  document.querySelectorAll('#sizes .ic').forEach(x => x.classList.toggle('on', x === b));
+  chat.kai.pointAt(b); say(TIP[n]);
+});
+
+// hero words, each a little after the one before
+$('#heroT').innerHTML = $('#heroT').textContent.split(' ').map((w, i) => `<span class="w" style="animation-delay:${i * 70}ms">${w}</span>`).join(' ');
+
+// the topic box types out example titles until you click into it
+(() => {
+  const ta = $('.ask textarea'), base = ta.placeholder;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const EX = ['Password managers, a field guide', 'Why I moved my blog off WordPress', 'Zero trust in plain words', 'Ten days walking the Scottish coast'];
+  let i = 0, n = 0, back = false, t;
+  const tick = () => {
+    if (document.activeElement === ta || ta.value) { ta.placeholder = base; t = setTimeout(tick, 600); return; }
+    const w = EX[i]; n += back ? -1 : 1; ta.placeholder = w.slice(0, n) + (n < w.length || back ? '|' : '');
+    if (!back && n === w.length) { back = true; t = setTimeout(tick, 1800); return; }
+    if (back && n === 0) { back = false; i = (i + 1) % EX.length; t = setTimeout(tick, 400); return; }
+    t = setTimeout(tick, back ? 22 : 55);
+  };
+  t = setTimeout(tick, 1400);
+})();
+
+// own photo
+$('#photoBtn').onclick = () => $('#photoIn').click();
+$('#photoIn').onchange = () => {
+  const f = $('#photoIn').files[0]; if (!f) return;
+  $('#photoLbl').innerHTML = `<img alt=""> <span></span><span class="x" role="button" aria-label="Remove photo">×</span>`;
+  $('#photoLbl img').src = URL.createObjectURL(f);
+  $('#photoLbl span').textContent = f.name.length > 18 ? f.name.slice(0, 16) + '…' : f.name;
+  $('#photoLbl .x').onclick = e => { e.stopPropagation(); $('#photoIn').value = ''; $('#photoLbl').textContent = 'Add photo'; };
+  say('Nice photo. I’ll keep your title away from the busiest part of it.');
+};
+
+// start
+$('.go').onclick = () => {
+  const t = $('.ask textarea').value.trim();
+  if (!t) { $('.ask textarea').focus(); return say('Tell me what the post is about first. A title is enough.', 'miss'); }
+  chat.kai.do('hop');
+  say(`Making six looks for “${t.slice(0, 60)}” as a ${size || 'Link preview'}.`);
+};
+$('#dlg').onclick = e => { if (e.target.id === 'dlg') e.target.classList.remove('on'); };
+const BLOG = [['Desktop header', 2400, 1000], ['Mobile header', 1080, 1350], ['Post card', 800, 450], ['Link preview', 1200, 630]];
+$('#dlist').innerHTML = `<h3>Blog post<button aria-label="Close" onclick="document.getElementById('dlg').classList.remove('on')">×</button></h3>` + BLOG.map(([n, w, h]) => `<button class="sz" style="width:auto"><span class="box" style="width:100%;height:120px">${box(w, h, 80)}</span>${n}<small class="mono">${w} × ${h}</small></button>`).join('') + `<div class="custom">Custom<input value="1200" aria-label="Width"> × <input value="630" aria-label="Height"> px<div style="flex:1"></div><button class="pri">Make</button></div>`;
+
+const F = ['grayscale(1) contrast(1.2)', 'sepia(.6) contrast(1.1)', 'grayscale(1) contrast(2.2) brightness(1.2)', 'hue-rotate(180deg) saturate(.6)', 'none', 'grayscale(1) brightness(.7)'];
+$('#avBtn').onclick = e => { e.stopPropagation(); $('#avm').classList.toggle('on'); };
+document.addEventListener('click', () => $('#avm').classList.remove('on'));
+addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'k') { e.preventDefault(); $('.search input').focus(); } });
+const D = [['Medieval Firewall and Moats Rules', 'Link preview', 1200, 630, 'Edited 2 hours ago', 0], ['Password managers, a field guide', 'Blog header', 2400, 1000, 'Edited yesterday', 1], ['Zero trust in plain words', 'Instagram', 1080, 1350, 'Edited 3 days ago', 3], ['The castle and the network', 'Story', 1080, 1920, 'Edited last week', 2], ['Why moats worked', 'YouTube', 1280, 720, 'Edited last week', 5], ['Keys and gates', 'Square', 1080, 1080, 'Edited 2 weeks ago', 4]];
+$('#mine').innerHTML = D.map(([t, sz, w, h, e, f]) => `<div class="card" tabindex="0"><div class="tile"><div class="th" style="aspect-ratio:${w}/${h};${w / h >= 1.4 ? 'width:100%' : 'height:100%'}"><img src="assets/castle.jpg" alt="" style="filter:${F[f]}"><div class="t bar"><span>${t}</span></div></div></div>
+  <button class="more" aria-label="More">⋯</button>
+  <div class="menu"><button>Open</button><button>Duplicate</button><button>Rename</button><button>Make another size</button><button>Download</button><hr><button class="del">Delete</button></div>
+  <div class="name">${t}</div><div class="meta">${sz}</div><div class="meta">${e}</div></div>`).join('');
+document.querySelectorAll('.more').forEach(b => b.onclick = e => { e.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== b.nextElementSibling && m.classList.remove('on')); b.nextElementSibling.classList.toggle('on'); });
+document.addEventListener('click', () => document.querySelectorAll('.menu').forEach(m => m.classList.remove('on')));
+document.querySelectorAll('.rail [data-v]').forEach(b => b.onclick = () => { document.querySelectorAll('.rail [data-v]').forEach(x => x.classList.toggle('on', x === b)); $('#vHome').hidden = b.dataset.v !== 'home'; $('#vDesigns').hidden = b.dataset.v !== 'designs'; scrollTo(0, 0); });
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)));
+</script>
+</body></html>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slate panels mockup</title>
+<style>
+:root{--bg:#0c0c0e;--rail:#08080a;--pn:#121215;--ln:rgba(255,255,255,.08);--ln2:rgba(255,255,255,.12);--tx:#f2f2f3;--dim:#9a9aa2;--faint:#8a8a93;--sel:#4c8dff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 Inter,system-ui,sans-serif;padding:36px}
+h1{font-size:22px;margin:0 0 6px}p.lead{margin:0 0 26px;color:var(--dim);max-width:820px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.cap{margin-top:10px;color:var(--dim);font-size:12.5px}.cap b{color:var(--tx)}
+.app{display:grid;grid-template-columns:58px 1fr;height:600px;border:1px solid var(--ln);border-radius:14px;overflow:hidden;background:var(--pn)}
+.rail{background:var(--rail);border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:12px;font-size:10px;color:var(--faint)}
+.rail div{width:48px;padding:8px 0;border-radius:10px;text-align:center}.rail div i{display:block;font-style:normal;font-size:16px;margin-bottom:2px}
+.rail div.on{background:rgba(255,255,255,.08);color:var(--tx)}
+.pn{padding:16px 14px;overflow:hidden}
+h2{font-size:16px;margin:0 0 2px}.sub{color:var(--faint);margin:0 0 14px;font-size:12px}
+h3{font-size:12.5px;margin:16px 0 8px;display:flex;justify-content:space-between}h3 span{color:var(--faint);font-weight:400}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.th{aspect-ratio:1.9;border-radius:6px;position:relative;overflow:hidden}
+.th b{position:absolute;left:8%;top:38%;font:700 10px/1.1 Georgia,serif;color:#fff}
+.btn{display:block;width:100%;padding:9px;border-radius:9px;border:1px solid var(--ln2);background:none;color:var(--tx);text-align:center;margin-bottom:6px}
+.btn.pri{background:var(--tx);color:#111;font-weight:600;border:0}
+.sec{border-top:1px solid var(--ln);padding:11px 0;display:flex;justify-content:space-between;align-items:center}
+.sec b{font-weight:600}.sec span{color:var(--faint);font-size:12px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-left:4px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}
+.f{display:flex;justify-content:space-between;color:var(--dim);margin:10px 0 4px}.f b{color:var(--tx);font-weight:500}
+.sl{height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative}.sl i{position:absolute;top:-5px;width:14px;height:14px;border-radius:50%;background:#fff}
+.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--ln2);border-radius:8px;margin-top:6px}.seg span{flex:1;text-align:center;padding:5px 0;border-radius:6px;color:var(--dim)}.seg span.on{background:rgba(255,255,255,.1);color:var(--tx)}
+.chip{display:inline-block;padding:4px 9px;border-radius:99px;border:1px solid var(--ln2);color:var(--dim);margin:0 4px 6px 0;font-size:12px}.chip.on{background:var(--tx);color:#111;border-color:var(--tx)}
+.tag{display:inline-block;background:var(--sel);color:#fff;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:600}
+.sz{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--ln);color:var(--dim)}.sz b{color:var(--tx);font-weight:500}
+.ck{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--sel);margin-right:8px;vertical-align:-2px}.ck.off{background:none;box-shadow:inset 0 0 0 1.5px var(--ln2)}
+.gear{margin-top:auto;margin-bottom:12px}
+ul{color:var(--dim);max-width:900px;padding-left:18px}li{margin:4px 0}li b{color:var(--tx)}
+</style></head><body>
+<h1>Three panels instead of eight</h1>
+<p class="lead">Today the rail has For you, Make, Base, Subject, Text, Finish, My looks and Settings, with tabs inside three of them. Proposal: <b>For you</b> to pick a look, <b>Edit</b> to change what is on the cover, <b>Save</b> to get it out. Settings moves to a gear at the bottom.</p>
+
+<div class="row">
+  <div>
+    <div class="app"><div class="rail"><div class="on"><i>✦</i>For you</div><div><i>✎</i>Edit</div><div><i>↓</i>Save</div><div class="gear"><i>⚙</i></div></div>
+      <div class="pn"><h2>For you</h2><p class="sub">Your title in looks picked for you</p>
+        <div class="btn pri">Try styles</div>
+        <h3>Looks for you <span>Hover to preview</span></h3>
+        <div class="grid">
+          <div class="th" style="background:linear-gradient(135deg,#0b1240,#1c2a7a)"><b>Two-Key Lock</b></div>
+          <div class="th" style="background:#efece4"><b style="color:#222">Two-Key Lock</b></div>
+          <div class="th" style="background:linear-gradient(135deg,#3a0f12,#b8352c)"><b>Two-Key Lock</b></div>
+          <div class="th" style="background:linear-gradient(160deg,#0d2a1c,#2fbf71)"><b>Two-Key Lock</b></div>
+        </div>
+        <h3>Saved <span>Your hearts</span></h3>
+        <div class="grid"><div class="th" style="background:#2a2a30"><b>Two-Key Lock</b></div><div class="th" style="background:#4a2a10"><b>Two-Key Lock</b></div></div>
+        <h3>Ideas <span>From your title</span></h3>
+      </div></div>
+    <p class="cap"><b>For you</b> keeps Looks and Try styles, and takes in My looks (as Saved) and Ideas.</p>
+  </div>
+
+  <div>
+    <div class="app"><div class="rail"><div><i>✦</i>For you</div><div class="on"><i>✎</i>Edit</div><div><i>↓</i>Save</div><div class="gear"><i>⚙</i></div></div>
+      <div class="pn"><h2>Edit</h2><p class="sub">Nothing selected: the whole cover</p>
+        <div class="sec"><b>Background</b><span>Contours <i class="sw" style="background:#2747d6"></i></span></div>
+        <div class="sec"><b>Title</b><span>Fraunces</span></div>
+        <div class="sec"><b>Photos and icon</b><span>Key</span></div>
+        <div class="sec"><b>Finish</b><span>Grain, light</span></div>
+        <div class="sec"><b>Added</b><span>2 shapes, 1 text</span></div>
+        <h3>Quick</h3>
+        <span class="chip">Shuffle all</span><span class="chip">Colours</span><span class="chip">Shapes</span><span class="chip">Look from an image</span>
+      </div></div>
+    <p class="cap"><b>Edit, nothing selected:</b> one list of what is on the cover. Click a row to open it; the same rows are the layers.</p>
+  </div>
+
+  <div>
+    <div class="app"><div class="rail"><div><i>✦</i>For you</div><div class="on"><i>✎</i>Edit</div><div><i>↓</i>Save</div><div class="gear"><i>⚙</i></div></div>
+      <div class="pn"><h2>Title <span class="tag">selected</span></h2><p class="sub">Esc goes back to the whole cover</p>
+        <h3>Font</h3>
+        <span class="chip on">Editorial</span><span class="chip">Technical</span><span class="chip">Bold</span><span class="chip">Warm</span>
+        <div class="btn" style="text-align:left">Fraunces 600 <span style="float:right;color:var(--faint)">All fonts ›</span></div>
+        <div class="f"><span>Size</span><b>72</b></div><div class="sl"><i style="left:45%"></i></div>
+        <div class="f"><span>Spacing</span><b>−2%</b></div><div class="sl"><i style="left:30%"></i></div>
+        <div class="f"><span>Align</span></div><div class="seg"><span class="on">Left</span><span>Centre</span><span>Right</span></div>
+        <div class="f"><span>Colour</span></div><div class="seg"><span class="on">Ink</span><span>Accent</span><span>Lines</span></div>
+        <div class="f"><span>Small line above</span><b>On</b></div>
+      </div></div>
+    <p class="cap"><b>Edit, something selected:</b> the panel becomes that thing's settings, like Figma's right panel. The floating toolbar keeps only the quick ones.</p>
+  </div>
+
+  <div>
+    <div class="app"><div class="rail"><div><i>✦</i>For you</div><div><i>✎</i>Edit</div><div class="on"><i>↓</i>Save</div><div class="gear"><i>⚙</i></div></div>
+      <div class="pn"><h2>Save</h2><p class="sub">Every size comes from this one cover</p>
+        <h3>Sizes <span>3 chosen</span></h3>
+        <div class="sz"><span><i class="ck"></i><b>Share image</b></span><span>1200 × 630</span></div>
+        <div class="sz"><span><i class="ck"></i><b>Instagram post</b></span><span>1080 × 1080</span></div>
+        <div class="sz"><span><i class="ck"></i><b>Story</b></span><span>1080 × 1920</span></div>
+        <div class="sz"><span><i class="ck off"></i>LinkedIn</span><span>1200 × 627</span></div>
+        <h3>Format</h3><div class="seg"><span class="on">JPG</span><span>PNG</span><span>WebP</span><span>PDF</span></div>
+        <div style="height:14px"></div>
+        <div class="btn pri">Download 3 images</div>
+        <div class="btn">Save into my site</div>
+        <div class="btn">Project file</div>
+      </div></div>
+    <p class="cap"><b>Save</b> takes in Make (sizes) and the Save menu. One button does the usual thing.</p>
+  </div>
+</div>
+
+<h3 style="font-size:15px;margin-top:34px">What moves where</h3>
+<ul>
+  <li><b>Make</b> (sizes) goes into <b>Save</b>, because you pick sizes when you are about to export.</li>
+  <li><b>Base, Subject, Text, Finish</b> become rows in <b>Edit</b>. Their tabs go; each row opens one settings page.</li>
+  <li><b>My looks</b> becomes the Saved row in <b>For you</b>. <b>Settings</b> becomes the gear.</li>
+  <li>The <b>Compare</b> strip, <b>Layers</b> button and Save menu go: Edit's rows are the layers, Save is a panel.</li>
+  <li>On a phone the same three tabs sit at the bottom.</li>
+</ul>
+</body></html>

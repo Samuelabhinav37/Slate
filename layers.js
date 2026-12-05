@@ -96,7 +96,8 @@ export function drawLayout(c, R, t, pass) {
   const Y = R.layout; if (!Y || Y.kind === 'none') return;
   if (Y.kind === 'scrapbook' && pass === 'under') {
     // a lace doily behind the first photo, or behind the middle when there is none
-    const p = R.photos.find(q => q.on), cx = p ? p.x * W : W / 2, cy = p ? p.y * H : H / 2, rad = Math.min(W, H) * lerp(.22, .42, Y.size ?? .5);
+    // with no photo it sits on the far side, clear of the title
+    const p = R.photos.find(q => q.on), cx = p ? p.x * W : W * .74, cy = p ? p.y * H : H / 2, rad = Math.min(W, H) * lerp(.22, .42, Y.size ?? .5);
     c.save(); c.fillStyle = '#fbfaf6'; c.shadowColor = 'rgba(0,0,0,.18)'; c.shadowBlur = 10; c.shadowOffsetY = 3;
     c.beginPath(); const n = 28; for (let i = 0; i <= n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, rr = rad * (i % 2 ? .93 : 1); c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } c.fill();
     c.shadowColor = 'transparent'; c.fillStyle = 'rgba(0,0,0,.07)';
@@ -105,11 +106,15 @@ export function drawLayout(c, R, t, pass) {
     return;
   }
   if (Y.kind !== 'crossword' || pass !== 'over') return;
-  const cols = Math.round(lerp(6, 18, Y.cols ?? .5)), cw = W / cols, rows = Math.ceil(H / cw), lw = lerp(.5, 2.4, Y.line ?? .3);
   const words = (Y.quote || R.title).toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean), r = rng(hash(R.title) + 7);
-  // words go on spaced rows, one letter per cell, each row starting at a seeded column
-  const placed = new Map(), step = Math.max(1, Math.floor(rows / Math.max(1, words.length)));
-  words.forEach((w, i) => { const row = Math.min(rows - 1, 1 + i * step), start = Math.floor(r() * Math.max(1, cols - w.length)); [...w.slice(0, cols)].forEach((ch, j) => placed.set(row * cols + start + j, ch)); });
+  // lines of words with one empty cell between them; the grid widens until every word fits on a full row, so nothing is cut or lost
+  const pack = n => { const L = []; for (const w of words) { const last = L[L.length - 1]; if (last && last.join(' ').length + 1 + w.length <= n - 2) last.push(w); else L.push([w]); } return L; };
+  let cols = Math.max(Math.round(lerp(6, 18, Y.cols ?? .5)), Math.max(1, ...words.map(w => w.length)) + 2), lines = pack(cols);
+  while (lines.length > Math.floor(H / (W / cols)) - 2 && cols < 40) lines = pack(++cols);
+  const cw = W / cols, rows = Math.ceil(H / cw), lw = lerp(.5, 2.4, Y.line ?? .3), lastFull = Math.max(1, Math.floor(H / cw) - 1);
+  // each line sits on its own spaced row, starting at a seeded column
+  const placed = new Map(), step = Math.max(1, Math.floor((lastFull) / Math.max(1, lines.length)));
+  lines.forEach((ws, i) => { const s = ws.join(' '), row = Math.min(lastFull, 1 + i * step), start = 1 + Math.floor(r() * Math.max(1, cols - s.length - 1)); [...s].forEach((ch, k) => { if (ch !== ' ') placed.set(row * cols + start + k, ch); }); });
   c.save();
   for (const [k, ch] of placed) {
     const x = (k % cols) * cw, y = Math.floor(k / cols) * cw;

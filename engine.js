@@ -1,6 +1,7 @@
 // Cover engine: draws a cover from a recipe. No DOM, no dependencies.
 // render(ctx, recipe, assets, {scale, thumb}) — ctx is any 2D context sized W*scale x H*scale.
 import { drawDecor, drawDetails, drawLayout, drawTexture, drawStickers } from './layers.js';
+import { drawItems } from './items.js';
 import { applyGL } from './gl.js';
 export const BASE = 630;
 export let W = 1200, H = BASE;
@@ -36,6 +37,7 @@ export const THEME_GROUPS = {
     news:     ['Newsprint','#f1efe8', '#dedad0', '#262421', '#000000', '#1a1917', 1],
     noir:     ['Noir red', '#050505', '#161616', '#e9e9e9', '#ff3b30', '#ffffff'],
     darknet:  ['Darknet',  '#000000', '#0b0b0b', '#f2f2f2', '#e10600', '#ffffff'],
+    drafting: ['Drafting blue', '#12346b', '#1b4183', '#dfe9ff', '#ffffff', '#ffffff'],
   },
   Light: {
     paper:    ['Paper',    '#f7f4ff', '#ffe7ef', '#5a58ef', '#ff5d8e', '#15162a', 1],
@@ -99,7 +101,7 @@ const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 &
 export const rgba = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${a})`; };
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-function layer(scale) { const c = new OffscreenCanvas(Math.ceil(W * scale), Math.ceil(H * scale)); const x = c.getContext('2d', { willReadFrequently: true }); x.scale(scale, scale); return [c, x]; }
+function layer(scale) { const c = new OffscreenCanvas(Math.ceil(W * scale), Math.ceil(H * scale)); const x = c.getContext('2d'); x.scale(scale, scale); return [c, x]; }
 export function focus(A) { return { x: A.side === 'left' ? W * .3 : A.side === 'right' ? W * .7 : W * .5, y: A.side === 'top' ? H * .32 : A.side === 'bottom' ? H * .68 : H * .5 }; }
 
 /* ---------- art styles: draw(c, r, A, t) in 1200x630 space ---------- */
@@ -408,15 +410,46 @@ export const STYLES = {
 };
 
 /* ---------- photo treatments (cached per photo + params) ---------- */
-export const TREATMENTS = ['original', 'mono', 'noir', 'warm', 'duotone', 'tritone', 'threshold', 'posterize', 'bayer', 'atkinson', 'halftone', 'lines', 'pixel', 'riso', 'glitch', 'ascii', 'soft', 'crt', 'crosshatch', 'contour', 'pixelsort', 'vhs', 'screen'];
-export const TREAT_NAMES = { original: 'Original', mono: 'Mono', noir: 'Noir', warm: 'Warm film', duotone: 'Duotone', tritone: 'Tritone', threshold: '1-bit', posterize: 'Posterize', bayer: 'Dither', atkinson: 'Atkinson', halftone: 'Halftone', lines: 'Line screen', pixel: 'Pixel', riso: 'Riso', glitch: 'Glitch', ascii: 'ASCII', soft: 'Soft blur', crt: 'CRT', crosshatch: 'Crosshatch', contour: 'Contour', pixelsort: 'Pixel sort', vhs: 'VHS', screen: 'Screenprint' };
+export const TREATMENTS = ['original', 'mono', 'noir', 'warm', 'duotone', 'tritone', 'threshold', 'posterize', 'bayer', 'atkinson', 'halftone', 'lines', 'pixel', 'riso', 'glitch', 'ascii', 'soft', 'crt', 'crosshatch', 'contour', 'pixelsort', 'vhs', 'screen', 'blueprint', 'film'];
+export const TREAT_NAMES = { blueprint: 'Blueprint', film: 'Film streaks', original: 'Original', mono: 'Mono', noir: 'Noir', warm: 'Warm film', duotone: 'Duotone', tritone: 'Tritone', threshold: '1-bit', posterize: 'Posterize', bayer: 'Dither', atkinson: 'Atkinson', halftone: 'Halftone', lines: 'Line screen', pixel: 'Pixel', riso: 'Riso', glitch: 'Glitch', ascii: 'ASCII', soft: 'Soft blur', crt: 'CRT', crosshatch: 'Crosshatch', contour: 'Contour', pixelsort: 'Pixel sort', vhs: 'VHS', screen: 'Screenprint' };
 const BAYER8 = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
 const cache = new Map();
 
 // returns a canvas of the photo at size w x h, treated
+// One tone curve for the cover and for photos, built like Lightroom's light panel. Brightness bends the midtones
+// (a gamma, so pure black and white stay put), contrast is an S-curve around the middle, highlights and shadows
+// each move one end only, fade lifts the blacks and lowers the whites. Returns 256 values, or null when nothing is set
+export function toneCurve(A) {
+  const b = A.bright || 0, c = A.contrast || 0, hl = A.highlights || 0, sh = A.shadows || 0, fd = A.fade || 0;
+  if (!b && !c && !hl && !sh && !fd) return null;
+  const out = new Float32Array(256), g = 2 ** (-b * 1.3), p = 2 ** (c * 1.4), ss = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < 256; i++) {
+    let x = (i / 255) ** g;
+    x = x < .5 ? .5 * (2 * x) ** p : 1 - .5 * (2 - 2 * x) ** p;
+    const wh = ss(.4, 1, x), ws = 1 - ss(0, .6, x);
+    x += hl * .35 * wh * (hl > 0 ? 1 - x : x);
+    x += sh * .35 * ws * (sh > 0 ? 1 - x : x);
+    x = fd * .14 + x * (1 - fd * .26);
+    out[i] = clamp(x);
+  }
+  return out;
+}
+// the whole picture: the curve on each channel, warmth moves red against blue most in the midtones, then saturation
+export function adjustPixels(d, A) {
+  const curve = toneCurve(A), wm = (A.warm || 0) * 22, sat = 1 + (A.sat || 0);
+  if (!curve && !wm && sat === 1) return false;
+  const lut = new Uint8ClampedArray(256), rl = new Uint8ClampedArray(256), bl = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) { const v = curve ? curve[i] * 255 : i, m = 1 - Math.abs(v / 127.5 - 1) * .5; lut[i] = v; rl[i] = v + wm * m; bl[i] = v - wm * m; }
+  for (let i = 0; i < d.length; i += 4) {
+    let r = rl[d[i]], g = lut[d[i + 1]], b = bl[d[i + 2]];
+    if (sat !== 1) { const L = r * .2126 + g * .7152 + b * .0722; r = L + (r - L) * sat; g = L + (g - L) * sat; b = L + (b - L) * sat; }
+    d[i] = r; d[i + 1] = g; d[i + 2] = b;
+  }
+  return true;
+}
 export function treated(bmp, P, t, w, h) {
   w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h));
-  const key = [P.id, P.treat, P.amount, P.contrast, P.bright, P.invert, P.flip, P.sat, P.bw, P.cz, P.cx, P.cy, t.bg, t.line, t.acc, w, h].join('|');
+  const key = [P.id, P.treat, P.amount, P.contrast, P.bright, P.highlights, P.shadows, P.fade, P.warm, P.invert, P.flip, P.sat, P.bw, P.cz, P.cx, P.cy, t.bg, t.line, t.acc, w, h].join('|');
   if (!P.nocache && cache.has(key)) return cache.get(key);
   if (cache.size > 40) cache.delete(cache.keys().next().value);
   const cv = new OffscreenCanvas(w, h), x = cv.getContext('2d', { willReadFrequently: true });
@@ -426,13 +459,13 @@ export function treated(bmp, P, t, w, h) {
   x.filter = f.join(' ') || 'none';
   if (P.flip) { x.translate(w, 0); x.scale(-1, 1); }
   x.drawImage(bmp, (w - dw) / 2 + (P.cx || 0) * (w - dw) / 2, (h - dh) / 2 + (P.cy || 0) * (h - dh) / 2, dw, dh); x.filter = 'none'; x.setTransform(1, 0, 0, 1, 0, 0);
-  if (P.treat === 'original' && !P.contrast && !P.bright && !P.invert) { cache.set(key, cv); return cv; }
+  if (P.treat === 'original' && !toneCurve(P) && !P.warm && !P.invert) { cache.set(key, cv); return cv; }
   const im = x.getImageData(0, 0, w, h), d = im.data, N = w * h;
   // luminance with auto levels, contrast and brightness
   const L = new Float32Array(N); let lo = 1, hi = 0;
   for (let i = 0; i < N; i++) { const v = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255; L[i] = v; if (i % 16 === 0) { if (v < lo) lo = v; if (v > hi) hi = v; } }
-  const span = Math.max(.05, hi - lo), con = 1 + P.contrast * 1.5, br = P.bright * .35;
-  for (let i = 0; i < N; i++) { let v = (L[i] - lo) / span; v = (v - .5) * con + .5 + br; v = clamp(v); L[i] = P.invert ? 1 - v : v; }
+  const span = Math.max(.05, hi - lo), tc = toneCurve(P);
+  for (let i = 0; i < N; i++) { let v = clamp((L[i] - lo) / span); if (tc) v = tc[Math.round(v * 255)]; L[i] = P.invert ? 1 - v : v; }
   const A = rgb(t.bg), B = rgb(t.line), C = rgb(t.acc);
   const put = (i, c) => { d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; };
   const mix = (a, b, v) => [lerp(a[0], b[0], v), lerp(a[1], b[1], v), lerp(a[2], b[2], v)];
@@ -457,7 +490,8 @@ export function treated(bmp, P, t, w, h) {
     case 'glitch': { const r = rng(P.id * 13 + 7), off = new Int16Array(h); let cur = 0; for (let y = 0; y < h; y++) { if (r() < .04) cur = r() < .5 ? 0 : Math.round((r() - .5) * w * .12 * (amt + .3)); off[y] = cur; }
       const sh = Math.round(lerp(3, 16, amt)), src = new Uint8ClampedArray(d);
       for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const xs = clamp(x2 - off[y], 0, w - 1), i = y * w + x2, a = L[y * w + clamp(xs - sh, 0, w - 1)], b2 = L[y * w + xs], c2 = L[y * w + clamp(xs + sh, 0, w - 1)];
-        const base = two(b2); put(i, [clamp(base[0] + (a - b2) * 180, 0, 255), base[1], clamp(base[2] + (c2 - b2) * 180, 0, 255)]); } void src; } break;
+        const base = two(b2); if (P.bw) { const g = (a - c2) * 90; put(i, [clamp(base[0] + g, 0, 255), clamp(base[1] + g, 0, 255), clamp(base[2] + g, 0, 255)]); continue; }   // black and white: the split shows as light and shade, not red and blue
+        put(i, [clamp(base[0] + (a - b2) * 180, 0, 255), base[1], clamp(base[2] + (c2 - b2) * 180, 0, 255)]); } void src; } break;
     case 'pixelsort': { const thr = lerp(.25, .75, 1 - amt), src = new Uint8ClampedArray(d);
       for (let y = 0; y < h; y++) { let x0 = -1;
         for (let x2 = 0; x2 <= w; x2++) { const on = x2 < w && L[y * w + x2] > thr;
@@ -471,15 +505,23 @@ export function treated(bmp, P, t, w, h) {
           if (y % 3 === 0) { d[o] *= .8; d[o + 1] *= .8; d[o + 2] *= .8; } } } } break;
     case 'screen': { const r = rng(7), grit = lerp(.15, .6, amt), hiT = .82;
       for (let i = 0; i < N; i++) { const v = L[i], n = (r() - .5) * grit; put(i, v > hiT + n * .5 ? C : v + n > .5 ? B : A); } } break;
+    case 'blueprint': { // traced edges in the line colour on the background, a little tone kept in the darks
+      for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const i = y * w + x2, l = x2 ? L[i - 1] : L[i], r2 = x2 < w - 1 ? L[i + 1] : L[i], u = y ? L[i - w] : L[i], dn = y < h - 1 ? L[i + w] : L[i];
+        const e = clamp((Math.abs(r2 - l) + Math.abs(dn - u)) * lerp(2.5, 6, amt)); put(i, mix(mix(A, B, (1 - L[i]) * .08), B, e)); } } break;
+    case 'film': { const r = rng(P.id === 'fx' ? 5 : P.id * 11 + 5), g = lerp(.06, .2, amt); // soft black and white, grain, darker corners
+      for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const i = y * w + x2, dx = x2 / w - .5, dy = y / h - .5, v = clamp((.07 + L[i] * .86 + (r() - .5) * g) * (1 - (dx * dx + dy * dy) * .9)) * 255; put(i, [v, v, v]); } } break;
     default: for (let i = 0; i < N; i++) put(i, two(L[i]));
   }
+  if (P.warm) adjustPixels(d, { warm: P.warm });
   x.putImageData(im, 0, 0);
   // vector-ish treatments drawn on top of a flat bg
   if (['halftone', 'lines', 'riso', 'ascii', 'crt', 'crosshatch', 'contour'].includes(P.treat)) {
     const Ls = L;
     if (P.treat !== 'crt') { x.fillStyle = t.bg; x.fillRect(0, 0, w, h); }
-    if (P.treat === 'halftone') { const st = lerp(6, 24, amt); x.fillStyle = t.line; x.save(); x.translate(w / 2, h / 2); x.rotate(Math.PI / 4); x.translate(-w / 2, -h / 2);
-      for (let y = -h * .3; y < h * 1.3; y += st) for (let x2 = -w * .3; x2 < w * 1.3; x2 += st) { const sx = Math.round((x2 - w / 2) * Math.cos(-Math.PI / 4) - (y - h / 2) * Math.sin(-Math.PI / 4) + w / 2), sy = Math.round((x2 - w / 2) * Math.sin(-Math.PI / 4) + (y - h / 2) * Math.cos(-Math.PI / 4) + h / 2); if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue; const v = Ls[sy * w + sx]; x.beginPath(); x.arc(x2, y, st * .55 * Math.sqrt(v), 0, 7); x.fill(); }
+    // halftone: the grid is turned 45°; dots grow where the photo is closest to the ink
+    if (P.treat === 'halftone') { const st = lerp(6, 24, amt), inkDark = B[0] + B[1] + B[2] < A[0] + A[1] + A[2]; x.fillStyle = t.line; x.save(); x.translate(w / 2, h / 2); x.rotate(Math.PI / 4); x.translate(-w / 2, -h / 2);
+      const D = Math.hypot(w, h) / 2; for (let y = h / 2 - D; y < h / 2 + D; y += st) for (let x2 = w / 2 - D; x2 < w / 2 + D; x2 += st) {   // the rotated grid must cover the whole picture, wide or tall
+         const sx = Math.round((x2 - w / 2) * Math.SQRT1_2 - (y - h / 2) * Math.SQRT1_2 + w / 2), sy = Math.round((x2 - w / 2) * Math.SQRT1_2 + (y - h / 2) * Math.SQRT1_2 + h / 2); if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue; const v = Ls[sy * w + sx]; x.beginPath(); x.arc(x2, y, st * .62 * Math.sqrt(inkDark ? 1 - v : v), 0, 7); x.fill(); }
       x.restore(); }
     if (P.treat === 'lines') { const st = lerp(5, 18, amt); x.fillStyle = t.line; for (let y = 0; y < h; y += st) { x.beginPath(); x.moveTo(0, y + st / 2); for (let x2 = 0; x2 <= w; x2 += 2) { const v = Ls[Math.min(h - 1, Math.round(y + st / 2)) * w + Math.min(w - 1, x2)]; x.lineTo(x2, y + st / 2 - v * st * .48); } for (let x2 = w; x2 >= 0; x2 -= 2) { const v = Ls[Math.min(h - 1, Math.round(y + st / 2)) * w + Math.min(w - 1, x2)]; x.lineTo(x2, y + st / 2 + v * st * .48); } x.fill(); } }
     if (P.treat === 'riso') { const st = lerp(4, 10, amt), r = rng(P.id); x.globalCompositeOperation = t.light ? 'multiply' : 'screen';
@@ -500,9 +542,15 @@ export function treated(bmp, P, t, w, h) {
     if (P.treat === 'contour') { const lv = Math.round(lerp(4, 14, amt));
       for (let y = 0; y < h - 1; y++) for (let x2 = 0; x2 < w - 1; x2++) { const a = Math.floor(Ls[y * w + x2] * lv), b = Math.floor(Ls[y * w + x2 + 1] * lv), c2 = Math.floor(Ls[(y + 1) * w + x2] * lv);
         if (a !== b || a !== c2) { x.fillStyle = a > lv * .8 ? t.acc : t.line; x.fillRect(x2, y, 1.2, 1.2); } } }
-    if (P.treat === 'crt') { const st = Math.round(lerp(3, 8, amt)); x.fillStyle = 'rgba(0,0,0,.45)'; for (let y = 0; y < h; y += st) x.fillRect(0, y, w, Math.max(1, st / 2));
-      const g = x.createRadialGradient(w / 2, h / 2, h * .3, w / 2, h / 2, w * .7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
   }
+  if (P.treat === 'blueprint') { const st = Math.max(12, Math.round(w / 24)); x.fillStyle = t.line; x.globalAlpha = .12;
+    for (let g = st; g < w; g += st) x.fillRect(g, 0, 1, h); for (let g = st; g < h; g += st) x.fillRect(0, g, w, 1); x.globalAlpha = 1; }
+  if (P.treat === 'film') { const r = rng(P.id === 'fx' ? 9 : P.id * 17 + 9); // the dashed diagonal streaks of a scratched negative
+    x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1, w / 600); const n = 2 + Math.round(amt * 4);
+    for (let b = 0; b < n; b++) { const bx = r() * w * 1.1, bw = w * (.02 + r() * .04); for (let y = 0; y < h; y += 5) { const cx = bx + (h - y) / 1.9; x.beginPath();
+      for (let k = 0; k < bw; k += 6) if (Math.sin(y * 1.7 + k) > -.2) { x.moveTo(cx + k, y); x.lineTo(cx + k + 3, y - 5); } x.stroke(); } } }
+  if (P.treat === 'crt') { const st = Math.round(lerp(3, 8, amt)); x.fillStyle = 'rgba(0,0,0,.45)'; for (let y = 0; y < h; y += st) x.fillRect(0, y, w, Math.max(1, st / 2));
+      const g = x.createRadialGradient(w / 2, h / 2, h * .3, w / 2, h / 2, w * .7); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
   cache.set(key, cv);
   return cv;
 }
@@ -518,20 +566,42 @@ function maskPath(c, m, x, y, w, h, rad = .12) {
 export function photoBox(P) { if (P.fill) return { x: 0, y: 0, w: W, h: H }; const w = W * P.scale, h = w * (P.aspect || .75); return { x: P.x * W - w / 2, y: P.y * H - h / 2, w, h }; }
 export function symbolBox(S) { const z = lerp(30, 220, S.size); return { x: S.x * W - z / 2, y: S.y * H - z / 2, w: z, h: z }; }
 
-/* text measured + wrapped; returns lines and box */
-export function textLayout(c, T, text) {
-  const size = lerp(24, 110, T.size), f = FONTS[T.font] || FONTS.Inter;
-  c.font = `${f.w} ${size}px "${T.font}"`; c.letterSpacing = `${T.tracking * size * .3}px`;
-  const maxW = W * lerp(.3, .9, T.width), words = (T.upper ? text.toUpperCase() : text).split(/\s+/), lines = []; let cur = '';
-  for (const w of words) { const s = cur ? cur + ' ' + w : w; if (c.measureText(s).width > maxW && cur) { lines.push(cur); cur = w; } else cur = s; }
-  if (cur) lines.push(cur);
+/* text measured + wrapped; returns lines and box. With fit on, the title shrinks to at most 3 lines and stays inside a 5% margin */
+const fontOf = T => FONTS[T.font] || { w: String(T.w || 600) };
+export function textLayout(c, T, text, kick = '') {
+  const f = fontOf(T), maxW = W * lerp(.3, .9, T.width), words = (T.upper ? text.toUpperCase() : text).split(/\s+/);
+  let size = lerp(24, 110, T.size), lines;
+  for (;;) {
+    c.font = `${f.w} ${size}px "${T.font}"`; c.letterSpacing = `${T.tracking * size * .3}px`;
+    lines = []; let cur = '';
+    for (const w of words) { const s = cur ? cur + ' ' + w : w; if (c.measureText(s).width > maxW && cur) { lines.push(cur); cur = w; } else cur = s; }
+    if (cur) lines.push(cur);
+    const tooWide = lines.some(l => c.measureText(l).width > W * .9);
+    if (T.fit === false || size < 20 || (lines.length <= 3 && !tooWide && size * lines.length * 1.2 < H * .7)) break;
+    size *= .92;
+  }
   const lh = size * lerp(.95, 1.4, T.leading), bw = Math.max(...lines.map(l => c.measureText(l).width), 10), bh = lh * lines.length;
-  const x = T.align === 'left' ? T.x * W : T.align === 'right' ? T.x * W - bw : T.x * W - bw / 2, y = T.y * H - bh / 2;
-  return { lines, size, lh, x, y, w: bw, h: bh, f };
+  const ks = kick ? Math.max(11, size * .24) : 0, kh = kick ? ks * 2.1 : 0;
+  let x = T.align === 'left' ? T.x * W : T.align === 'right' ? T.x * W - bw : T.x * W - bw / 2, y = T.y * H - bh / 2;
+  if (T.fit !== false) { const m = 0; x = clamp(x, m, Math.max(m, W - m - bw)); y = clamp(y, m + kh, Math.max(m + kh, H - m - bh)); }
+  return { lines, size, lh, x, y, w: bw, h: bh, f, kick, ks, kh };
+}
+const relLum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+// average luminance of what is already drawn under a box (device pixels, sampled)
+// the share of the area under the text that reads below 4.5 to 1 against ink: a busy photo can pass on average and still fail
+export function poorUnder(ctx, x, y, w, h, li) {
+  try {
+    const k = ctx.getTransform().a, d = ctx.getImageData(Math.max(0, x * k), Math.max(0, y * k), Math.max(1, w * k), Math.max(1, h * k)).data;
+    let poor = 0, n = 0; const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+    for (let i = 0; i < d.length; i += 4 * 7) { const bg = .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); if ((Math.max(bg, li) + .05) / (Math.min(bg, li) + .05) < 4.5) poor++; n++; }
+    return n ? poor / n : null;
+  } catch { return null; }   // a tainted canvas cannot be read: skip the check
 }
 
 /* ---------- the whole cover ---------- */
-export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
+// the main cover keeps its last line layer: dragging text or shapes leaves the lines as they are
+let artCache = { key: '', cv: null, busy: null };
+export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false } = {}) {
   const t = themeOf(R), r = rng(hash(R.title) + R.seed * 7919), Art = R.art, f = focus(Art);
   ctx.save(); ctx.setTransform(scale, 0, 0, scale, 0, 0);
   // 1. background
@@ -546,8 +616,12 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
   drawTexture(ctx, R, 'under');
   // 2. art on its own layer, then faded on the empty side
   let artLayer = null;
-  if (Art.on && Art.style !== 'plain') {
-    const [cv, a] = layer(scale); artLayer = cv;
+  const artKey = !thumb && JSON.stringify([Art, B.glow, t, R.title, R.seed, W, H, scale]);
+  if (Art.on && Art.style !== 'plain' && artKey && artKey === artCache.key) {
+    artLayer = artCache.cv;
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Art.opacity; ctx.globalCompositeOperation = Art.blend; ctx.drawImage(artLayer, 0, 0); ctx.restore();
+  } else if (Art.on && Art.style !== 'plain') {
+    const [cv, a] = layer(scale); artLayer = cv; if (artKey) artCache = { key: artKey, cv, busy: null };
     // grow just enough while panned so the edge of the art never shows
     const px = Art.panX || 0, py = Art.panY || 0, grow = 1 + 2 * Math.max(Math.abs(px), Math.abs(py));
     a.save(); a.translate(W / 2 + px * W, H / 2 + py * H); a.rotate(Art.rotate * Math.PI / 180); a.scale(Art.zoom * grow, Art.zoom * grow); a.translate(-W / 2, -H / 2);
@@ -583,7 +657,8 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
   // decor reads where the lines are from a small copy of the art layer
   if (R.decor?.on) {
     let busy = () => false;
-    if (artLayer) { const sw = 160, sh = Math.max(1, Math.round(160 * H / W)), sm = new OffscreenCanvas(sw, sh), sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(artLayer, 0, 0, sw, sh); const d = sx.getImageData(0, 0, sw, sh).data; // thin lines are faint after shrinking, so look at the 5 x 5 cells around the point
+    if (artLayer) { const sw = 160, sh = Math.max(1, Math.round(160 * H / W)); let d = artLayer === artCache.cv && artCache.busy;
+      if (!d) { const sm = new OffscreenCanvas(sw, sh), sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(artLayer, 0, 0, sw, sh); d = sx.getImageData(0, 0, sw, sh).data; if (artLayer === artCache.cv) artCache.busy = d; } // thin lines are faint after shrinking, so look at the 5 x 5 cells around the point
       busy = (x, y) => { const cx = Math.floor(x / W * sw), cy = Math.floor(y / H * sh); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = cx + i, Y = cy + j; if (X >= 0 && Y >= 0 && X < sw && Y < sh && d[(Y * sw + X) * 4 + 3] > 18) return true; } return false; }; }
     drawDecor(ctx, R, t, busy);
   }
@@ -596,18 +671,38 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     ctx.strokeStyle = t[S.color]; ctx.lineWidth = lerp(.8, 2.6, S.stroke); ctx.lineCap = ctx.lineJoin = 'round';
     ctx.shadowColor = t.line; ctx.shadowBlur = 20 * S.glow; ctx.lineWidth *= vb / 24; ctx.stroke(new Path2D(ICONS[S.icon] ?? S.d ?? '')); ctx.restore();
   }
+  // light and glass run under the text, so titles stay sharp and readable
+  if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); ctx.restore(); }
   // 5. text
   const T = R.text;
-  if (T.on) {
+  if (T.on && !T._edit) {   // hidden while it is being typed into on the canvas
     const txt = T.source === 'title' ? R.title : T.source === 'category' ? R.cat : T.source === 'series' ? (R.series || R.cat) : T.custom;
-    const L = textLayout(ctx, T, txt || ' ');
-    ctx.save(); ctx.font = `${L.f.w} ${L.size}px "${T.font}"`; ctx.letterSpacing = `${T.tracking * L.size * .3}px`; ctx.textBaseline = 'top'; ctx.fillStyle = t[T.color];
-    L.lines.forEach((l, i) => { const lwid = ctx.measureText(l).width; const x = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - lwid : L.x + (L.w - lwid) / 2; ctx.fillText(l, x, L.y + i * L.lh + (L.lh - L.size) / 2); });
+    const kick = T.kicker ? (T.source === 'category' ? R.series : R.cat) || '' : '';
+    const L = textLayout(ctx, T, txt || ' ', kick), ink = t[T.color];
+    // contrast check (WCAG 4.5 to 1): when the text would be hard to read, lay a soft scrim under it
+    if (T.scrim !== 'off' && T.scrim !== 'bar') {
+      const pad = L.size * .7, li = relLum(ink), poor = poorUnder(ctx, L.x, L.y - L.kh, L.w, L.h + L.kh, li);
+      if (poor != null && poor > .2) {
+        ctx.save(); ctx.filter = `blur(${pad * .7}px)`; ctx.fillStyle = li > .4 ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.62)';
+        ctx.beginPath(); ctx.roundRect(L.x - pad * .6, L.y - L.kh - pad * .5, L.w + pad * 1.2, L.h + L.kh + pad, pad * .6); ctx.fill(); ctx.restore();
+      }
+    }
+    if (kick) {
+      ctx.save(); ctx.font = `500 ${L.ks}px "${T.kfont || 'Inter'}"`; ctx.letterSpacing = `${L.ks * .18}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink; ctx.globalAlpha = .78;
+      const kw = ctx.measureText(kick.toUpperCase()).width, kx = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - kw : L.x + (L.w - kw) / 2;
+      ctx.fillText(kick.toUpperCase(), kx, L.y - L.kh - (T.scrim === 'bar' ? L.size * .14 : 0)); ctx.restore();   // a bar title reaches up into the gap, so the label steps up with it
+    }
+    ctx.save(); ctx.font = `${L.f.w} ${L.size}px "${T.font}"`; ctx.letterSpacing = `${T.tracking * L.size * .3}px`; ctx.textBaseline = 'top'; ctx.fillStyle = ink;
+    const bar = T.scrim === 'bar';   // newspaper style: a solid block behind each line, text knocked out of it
+    L.lines.forEach((l, i) => { const lwid = ctx.measureText(l).width; const x = T.align === 'left' ? L.x : T.align === 'right' ? L.x + L.w - lwid : L.x + (L.w - lwid) / 2;
+      if (bar) { const p = L.size * .14; ctx.fillStyle = t.light ? '#0a0a0a' : '#f5f3ee'; ctx.fillRect(x - p, L.y + i * L.lh + (L.lh - L.size) / 2 - p * .6, lwid + p * 2, L.size + p * 1.4); ctx.fillStyle = t.light ? '#f5f3ee' : '#0a0a0a'; }
+      ctx.fillText(l, x, L.y + i * L.lh + (L.lh - L.size) / 2); });
     ctx.restore();
   }
   drawDetails(ctx, R, t, 'over');
   drawTexture(ctx, R);
   drawStickers(ctx, R, t);
+  drawItems(ctx, R, t);
   // 6. finish
   const F = R.finish;
   if (F.vignette > 0) { const g = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${.7 * F.vignette})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -626,8 +721,12 @@ export function render(ctx, R, assets, { scale = 1, thumb = false } = {}) {
     const out = treated(snap, { id: 'fx', treat: F.fx, amount: F.fxAmount, contrast: 0, bright: 0, invert: 0, nocache: true }, ft, cvs.width, cvs.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = F.fxMix; ctx.drawImage(out, 0, 0); ctx.restore();
   }
-  if (R.gl?.fx && R.gl.fx !== 'none') { const fo = focus(Art); applyGL(ctx, R.gl, { x: fo.x / W, y: fo.y / H }); }
-  if (!thumb && (F.grain > 0 || F.paper > 0)) {
+  // whole-cover adjustments, like the light sliders in VSCO: run after every effect so they move the final picture
+  if (F.bright || F.contrast || F.sat || F.highlights || F.shadows || F.fade || F.warm) {
+    const im = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+    if (adjustPixels(im.data, F)) ctx.putImageData(im, 0, 0);
+  }
+  if (!thumb && !fast && (F.grain > 0 || F.paper > 0)) {
     const w = ctx.canvas.width, h = ctx.canvas.height, im = ctx.getImageData(0, 0, w, h), d = im.data, gr = rng(99), amt = F.grain * 40, pr = rng(5);
     let blot = 0;
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
@@ -646,14 +745,14 @@ export function defaultRecipe(title, cat) {
     details: { items: [], label: '' },
     layout: { kind: 'none', cols: .5, line: .3, fill: .5, quote: '', size: .5 },
     texture: { kind: 'none', amount: .5, blend: 'multiply' },
-    stickers: [],
+    stickers: [], items: [],
     gl: { fx: 'none', amount: .5, time: 0 },
     motion: { kind: 'none', speed: .5, secs: 6 }, theme: 'cobalt', custom: null,
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],
-    symbol: { on: true, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
-    text: { on: false, source: 'title', custom: '', font: 'Cormorant', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
-    finish: { grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
+    symbol: { on: false, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
+    text: { on: false, source: 'title', custom: '', font: 'Cormorant', w: 600, kicker: false, kfont: 'Inter', fit: true, scrim: 'auto', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
+    finish: { bright: 0, contrast: 0, highlights: 0, shadows: 0, warm: 0, sat: 0, fade: 0, grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
   };
 }
