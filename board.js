@@ -21,7 +21,7 @@ export function makeBoard(api) {
   const box = el(`<div class="bd" hidden>
     <div class="bd-board"><div class="bd-world"></div></div><div class="bd-ui"></div>
     <div class="bd-top"><div class="bd-chip"><img src="icon.svg" width="30" height="30" alt=""><span class="crumb">Slate /</span><b>Board</b></div><div class="sp"></div>
-      <button class="bd-btn" data-home>Home</button><button class="bd-btn pri" data-new>New cover</button></div>
+      <button class="bd-btn" data-home>Home</button><button class="bd-btn" data-blank>Blank cover</button><button class="bd-btn pri" data-new>New cover</button></div>
     <div class="bd-nav"><div class="bd-mini" aria-label="Overview"></div><div class="bd-zoom"><button data-z="-" aria-label="Zoom out">−</button><button class="pct" data-z="fit" title="See everything (Shift+1)">100%</button><button data-z="+" aria-label="Zoom in">+</button></div></div>
     <div class="bd-strip" hidden></div>
     <div class="bd-tools" role="toolbar" aria-label="Tools">
@@ -30,8 +30,8 @@ export function makeBoard(api) {
       <span class="sep"></span><form class="bd-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input placeholder="Find photos to add" aria-label="Find photos to add to the board"></form>
     </div>
     <div class="bd-help"><button aria-label="Close">×</button><b>Your board</b>
-      <div><span class="k">Scroll</span>Zoom</div><div><span class="k">Drag</span>Move around, or move a design by its title</div>
-      <div><span class="k">Click</span>A cover to work on it here</div><div><span class="k">Drag a chip</span>Font, colours, icon or look onto another cover</div>
+      <div><span class="k">Scroll</span>Zoom</div><div><span class="k">Drag</span>The empty board to move around, or a title to move that design</div>
+      <div><span class="k">Click</span>Words on a cover to change them</div><div><span class="k">Drag</span>A title, photo, icon or background onto another cover to use it there</div>
       <div><span class="k">Drop</span>Images or pins from anywhere, or paste them</div></div>
     <div class="bd-pop" hidden></div><input type="file" accept="image/*" multiple hidden></div>`);
   function tl(t, tip, path) { return `<button class="bd-tl${t === 'select' ? ' on' : ''}" data-t="${t}" data-tip="${tip}" aria-label="${tip.split('  ')[0]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg></button>`; }
@@ -56,7 +56,8 @@ export function makeBoard(api) {
     board.style.backgroundPosition = `${px}px ${py}px, ${px}px ${py}px`;
     $('.pct').textContent = Math.round(z * 100) + '%';
     overlay(); miniView(); save();
-    clearTimeout(izT); izT = setTimeout(() => { world.style.setProperty('--iz', (1 / z).toFixed(3)); overlay(); }, 140);
+    // labels keep their screen size only up to 2.4x, so they never outgrow the covers; size names hide when far out
+    clearTimeout(izT); izT = setTimeout(() => { world.style.setProperty('--iz', Math.min(1 / z, 2.4).toFixed(3)); world.classList.toggle('far', z < .4); overlay(); }, 140);
   }
   const toWorld = (x, y) => [(x - px) / z, (y - py) / z];
   const zoomAt = (nz, cx = innerWidth / 2, cy = innerHeight / 2) => { tz = clamp(nz, MINZ, MAXZ); ax = cx; ay = cy; apply(); };
@@ -174,72 +175,83 @@ export function makeBoard(api) {
     }
   }
 
-  /* ---------- selection: the bar above a cover, and the style chips under it ---------- */
-  let ring = null, bar = null, chips = null, dims = null, editBox = null;
+  /* ---------- selection: a ring and one bar of plain buttons; the part under the pointer lights up ---------- */
+  let ring = null, bar = null, hint = null, dims = null, editBox = null, editing = null;
   const designOf = f => item(f?.closest('.bd-grp')?.dataset.id);
+  const NAMES = { text: 'Title', background: 'Background', photo: 'Photo', symbol: 'Icon', rect: 'Shape', ellipse: 'Shape', line: 'Line' };
+  const partName = p => p.id.startsWith('item:') && p.type === 'text' ? 'Text' : NAMES[p.type] || 'Shape';
+  const partOf = (f, x, y) => { const r = f.getBoundingClientRect(); return api.partAt(designOf(f).design, f.dataset.s, (x - r.left) / r.width, (y - r.top) / r.height); };
+  const partRect = (f, p) => { const r = f.getBoundingClientRect(); return { left: r.left + p.box.x * r.width, top: r.top + p.box.y * r.height, width: p.box.w * r.width, height: p.box.h * r.height }; };
+  const hover = el('<div class="bd-part"><span></span></div>'); ui.append(hover); hover.hidden = true;
+  function showPart(n, f, p, label) { const b = partRect(f, p); Object.assign(n.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' }); n.firstChild.textContent = label; n.hidden = false; }
+
   function select(f, zoomTo = false) {
     $$('.fr.sel').forEach(x => x.classList.remove('sel')); closePop(); stopEdit();
-    ring?.remove(); bar?.remove(); chips?.remove(); dims?.remove(); ring = bar = chips = dims = null; sel = f;
+    ring?.remove(); bar?.remove(); hint?.remove(); dims?.remove(); ring = bar = hint = dims = null; sel = f;
     if (!f) return;
     f.classList.add('sel');
     const it = designOf(f), d = api.design(it.design), s = api.sizeOf(f.dataset.s, d.r.customSize), st = api.styleOf(d.r);
     ring = el('<div class="bd-ring"><i></i><i></i><i></i><i></i></div>');
-    dims = el(`<div class="bd-dims">${s.w} × ${s.h}</div>`);
+    dims = el(`<div class="bd-dims">${esc(s.name)} ${s.w} × ${s.h}</div>`);
     bar = el(`<div class="bd-bar">
-      <button data-a="text"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6"/></svg>Text</button>
-      <button data-a="font"><span class="aa" style="font-family:'${esc(st.font)}'">Aa</span>${esc(st.font)}</button>
+      <button data-a="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6"/></svg>Add text</button><span class="sep"></span>
+      <button data-a="font"><span class="aa" style="font-family:'${esc(st.font)}'">Aa</span>Font</button>
       <button data-a="colours"><span class="dots">${st.colours.map(c => `<i style="background:${c}"></i>`).join('')}</span>Colours</button>
+      <button data-a="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-5-5-8.5 8"/></svg>Photo</button>
       <button data-a="icon">${st.icon ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${st.iconPath}"/></svg>` : ''}Icon</button>
-      <button data-a="look">${esc(st.look || 'Look')}</button>
-      <button data-a="mood">Mood</button><span class="sep"></span>
-      <button data-a="sizes">Sizes</button><button data-a="more">More like this</button><button data-a="open" class="pri">Open</button></div>`);
+      <button data-a="look">Look</button><span class="sep"></span>
+      <button data-a="more">More</button><button data-a="open" class="pri">Open</button></div>`);
     bar.onpointerdown = e => e.stopPropagation();
     bar.onclick = e => { const b = e.target.closest('button'); if (b) act(b.dataset.a, b, it, f); };
-    // style chips: drag one onto another cover to give it that font, those colours, that icon or that look
-    chips = el(`<div class="bd-chips"><small>Drag onto a cover</small>
-      <span class="chipd" data-part="font"><span class="aa" style="font-family:'${esc(st.font)}'">Aa</span>${esc(st.font)}</span>
-      <span class="chipd" data-part="colours"><span class="dots">${st.colours.map(c => `<i style="background:${c}"></i>`).join('')}</span>Colours</span>
-      ${st.icon ? `<span class="chipd" data-part="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="${st.iconPath}"/></svg>${esc(st.icon)}</span>` : ''}
-      ${st.look ? `<span class="chipd" data-part="look">${esc(st.look)}</span>` : ''}
-      <span class="chipd" data-part="style">Whole style</span></div>`);
-    chips.onpointerdown = e => { const c = e.target.closest('.chipd'); if (!c) return; e.stopPropagation(); e.preventDefault(); startCarry(e, { part: c.dataset.part, from: it.design, label: c.innerHTML }); };
-    ui.append(ring, dims, bar, chips);
+    hint = el('<div class="bd-hint">Click the words to change them, or drag the title, photo, icon or background onto another cover</div>');
+    ui.append(ring, dims, bar, hint);
     overlay();
     if (zoomTo) focusOn(f);
   }
   function overlay() {
+    hover.hidden = true;
     if (sel && !sel.isConnected) return select(null);
     if (!sel || !ring) return;
     const r = sel.getBoundingClientRect(), off = r.right < 0 || r.left > innerWidth || r.bottom < 0 || r.top > innerHeight;
-    [ring, dims, bar, chips].forEach(n => n.style.visibility = off ? 'hidden' : '');
+    [ring, dims, bar, hint].forEach(n => n.style.visibility = off ? 'hidden' : '');
     Object.assign(ring.style, { left: r.left - 3 + 'px', top: r.top - 3 + 'px', width: r.width + 6 + 'px', height: r.height + 6 + 'px' });
     const hb = bar.offsetWidth / 2 + 12, cx = clamp(r.left + r.width / 2, hb, innerWidth - hb);
-    Object.assign(bar.style, { left: cx + 'px', top: Math.max(r.top - 48, 120) + 'px' });
-    const hc = chips.offsetWidth / 2 + 12;
-    Object.assign(chips.style, { left: clamp(r.left + r.width / 2, hc, innerWidth - hc) + 'px', top: Math.min(r.bottom + 14, innerHeight - 150) + 'px' });
-    Object.assign(dims.style, { left: r.right - 4 + 'px', top: r.bottom + 6 + 'px' });
-    if (editBox) Object.assign(editBox.style, { left: clamp(r.left + r.width / 2, 260, innerWidth - 260) + 'px', top: Math.max(r.top - 48, 120) + 'px' });
+    Object.assign(bar.style, { left: cx + 'px', top: Math.max(r.top - 14, 120) + 'px' });
+    const hh = hint.offsetWidth / 2 + 12;
+    Object.assign(hint.style, { left: clamp(r.left + r.width / 2, hh, innerWidth - hh) + 'px', top: Math.min(r.bottom + 34, innerHeight - 120) + 'px' });
+    Object.assign(dims.style, { left: r.left + 'px', top: r.bottom + 8 + 'px' });
+    hint.hidden = !!editBox;
+    if (editBox && editing) {
+      const b = partRect(editing.f, editing.p);
+      showPart(editing.ring, editing.f, editing.p, partName(editing.p));
+      Object.assign(editBox.style, { left: clamp(b.left, 12, innerWidth - editBox.offsetWidth - 12) + 'px', top: Math.min(b.top + b.height + 10, innerHeight - editBox.offsetHeight - 100) + 'px' });
+    }
     if (!pop.hidden && pop.anchor?.isConnected) placePop(pop.anchor);
   }
   function focusOn(f) {
     const r = f.getBoundingClientRect(), [x0, y0] = toWorld(r.left, r.top), [x1, y1] = toWorld(r.right, r.bottom);
-    fly([x0, y0 - 40, x1, y1 + 60], 180, 2.2);
+    fly([x0, y0 - 40, x1, y1 + 90], 180, 2.2);
   }
 
   /* ---------- editing a design from the board ---------- */
   // every change goes through the app, which saves it and redraws all sizes here
   const change = (it, label, fn) => { api.update(it.design, fn, label); drawDesign(it); select(sel, false); };
-  function stopEdit() { editBox?.remove(); editBox = null; }
-  function editText(it) {
+  function stopEdit() { editBox?.remove(); editing?.ring.remove(); editBox = null; editing = null; }
+  // edit the words of one part (the title or a text box) in a field right under it; the cover updates as you type
+  function editText(f, p) {
     closePop(); stopEdit();
-    const d = api.design(it.design);
-    editBox = el(`<div class="bd-edit"><input value="${esc(d.r.text.custom && d.r.text.source !== 'title' ? d.r.text.custom : d.title)}" aria-label="Cover text" spellcheck="true"><button>Done</button></div>`);
+    const it = designOf(f), d = api.design(it.design);
+    editBox = el(`<div class="bd-edit"><textarea rows="2" aria-label="${partName(p)}" spellcheck="true">${esc(api.textOf(d.r, p.id))}</textarea><button>Done</button></div>`);
+    editing = { f, p, ring: el('<div class="bd-part on"><span></span></div>') };
     editBox.onpointerdown = e => e.stopPropagation();
-    const i = editBox.querySelector('input'); let t = 0;
-    i.oninput = () => { clearTimeout(t); t = setTimeout(() => { api.update(it.design, r => { r.title = i.value; r.text.on = true; r.text.source = 'title'; }, 'Changed the text'); drawDesign(it); }, 120); };
-    i.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); stopEdit(); } };
-    editBox.querySelector('button').onclick = stopEdit;
-    ui.append(editBox); overlay(); i.focus(); i.select();
+    const i = editBox.querySelector('textarea'); let t = 0;
+    i.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+      await api.setText(it.design, p.id, i.value); drawDesign(it);
+      const nb = api.partBox(it.design, f.dataset.s, p.id); if (nb && editing) { editing.p = { ...editing.p, box: nb }; overlay(); }
+    }, 120); };
+    i.onkeydown = e => { if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape') { e.preventDefault(); stopEdit(); overlay(); } };
+    editBox.querySelector('button').onclick = () => { stopEdit(); overlay(); };
+    ui.append(editing.ring, editBox); overlay(); i.focus(); i.select();
   }
   function closePop() { pop.hidden = true; pop.anchor = null; $$('.bd-bar button.on').forEach(b => b.classList.remove('on')); }
   function placePop(b) { const r = b.getBoundingClientRect(); pop.style.left = clamp(r.left, 12, innerWidth - pop.offsetWidth - 12) + 'px'; pop.style.top = (r.top > innerHeight / 2 ? r.top - pop.offsetHeight - 10 : r.bottom + 10) + 'px'; }
@@ -248,11 +260,30 @@ export function makeBoard(api) {
     pop.className = 'bd-pop ' + cls; pop.innerHTML = html; pop.hidden = false; pop.anchor = b; b.classList.add('on'); placePop(b); return pop;
   }
   pop.onpointerdown = e => e.stopPropagation();
+  const photoIn = el('<input type="file" accept="image/*" hidden>'); box.append(photoIn);
   function act(a, b, it, f) {
     const d = api.design(it.design);
     if (a === 'open') return api.open(it.design, f.dataset.s);
-    if (a === 'text') return editText(it);
-    if (a === 'more') return more(it, f);
+    if (a === 'add') {
+      change(it, 'Added text', r => { r.items.push({ ...api.NEW.heading(), text: 'New text', color: 'ink' }); });
+      const n = api.design(it.design).r.items.length - 1, nb = api.partBox(it.design, f.dataset.s, 'item:' + n);
+      if (nb) editText(sel, { id: 'item:' + n, type: 'text', box: nb });
+      return;
+    }
+    if (a === 'more') {
+      const p = openPop(b, '<button class="mi" data-m="mood">Mood</button><button class="mi" data-m="sizes">Sizes</button><button class="mi" data-m="like">More like this</button><button class="mi" data-m="off">Take off the board</button>');
+      if (p) p.onclick = e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; closePop();
+        if (m === 'like') more(it, f); else if (m === 'off') { select(null); removeItem(it.id); api.toast('Taken off the board, still in Your designs'); } else act(m, b, it, f); };
+      return;
+    }
+    if (a === 'photo') {
+      const imgs = S.items.filter(i => i.kind === 'image' && nodeOf(i.id));
+      const p = openPop(b, (imgs.length ? '<h4>From your board</h4><div class="thumbs">' + imgs.map(i => `<button data-img="${i.id}" title="${esc(i.title || '')}"><img src="${nodeOf(i.id).querySelector('img').src}" alt=""></button>`).join('') + '</div>' : '') + '<button class="mi" data-up>Upload a photo</button>', 'wide');
+      if (p) p.onclick = e => { const m = e.target.closest('button'); if (!m) return; closePop();
+        if (m.dataset.up !== undefined) { photoIn.onchange = async () => { const fl = photoIn.files[0]; photoIn.value = ''; if (fl) { await api.addPhoto(it.design, fl, ''); drawDesign(it); select(sel); } }; photoIn.click(); }
+        else applyPart({ ...item(m.dataset.img), part: 'photo' }, it); };
+      return;
+    }
     if (a === 'font') {
       const p = openPop(b, Object.entries(api.PAIRS).map(([g, list]) => `<h4>${g}</h4>` + list.map(([fam, w, k]) => `<button class="mi" data-f="${esc(fam)}" data-w="${w}" data-k="${esc(k)}"><span class="aa" style="font-family:'${esc(fam)}';font-weight:${w}">${esc(d.title.slice(0, 22) || 'Aa')}</span><small>${esc(fam)}</small></button>`).join('')).join(''), 'tall');
       if (p) { p.querySelectorAll('[data-f]').forEach(m => api.loadFont(m.dataset.f, +m.dataset.w).then(() => m.querySelector('.aa').style.fontFamily = `'${m.dataset.f}'`)); p.onclick = e => { const m = e.target.closest('[data-f]'); if (m) change(it, 'Changed the font', r => Object.assign(r.text, { on: true, font: m.dataset.f, w: +m.dataset.w, kfont: m.dataset.k })); }; }
@@ -305,9 +336,10 @@ export function makeBoard(api) {
     api.toast('Four more in looks you have not tried on this one');
   }
 
-  /* ---------- carrying a style chip or an image onto a cover ---------- */
+  /* ---------- carrying a part of one cover (or a board image) onto another cover ---------- */
   let carry = null;
   function startCarry(e, what) {
+    hover.hidden = true;
     const g = el(`<div class="bd-ghost">${what.label}</div>`); document.body.append(g);
     carry = { ...what, ghost: g };
     let over = null;   // the cover under the pointer, kept from the last move
@@ -316,18 +348,26 @@ export function makeBoard(api) {
     move(e); addEventListener('pointermove', move); addEventListener('pointerup', up);
   }
   const frameAt = (x, y) => document.elementsFromPoint(x, y).find(n => n.classList?.contains('fr') && world.contains(n));
-  // what: a style chip { part, from } or a board image item
+  // a dragged part: the title or a text box carries its font, a photo itself, the icon itself, the background its colours and look
+  function carryOf(f, p) {
+    const it = designOf(f), r = api.design(it.design).r, st = api.styleOf(r);
+    if (p.type === 'text') { const font = p.id.startsWith('item:') ? r.items[+p.id.slice(5)].font : st.font; return { part: 'font', ref: p.id, from: it.design, label: `<span class="aa" style="font-family:'${esc(font)}'">Aa</span>${esc(font)}` }; }
+    if (p.type === 'photo') return { part: 'photo', ref: p.id, from: it.design, label: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="m20.5 16-5-5-8.5 8"/></svg>Photo' };
+    if (p.type === 'symbol') return { part: 'icon', from: it.design, label: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="${st.iconPath}"/></svg>${esc(st.icon)} icon` };
+    return { part: 'look', from: it.design, label: `<span class="dots">${st.colours.map(c => `<i style="background:${c}"></i>`).join('')}</span>Colours and look` };
+  }
+  // what: a part of a cover { part, ref, from } or a board image item
   async function applyPart(what, it) {
     if (!it || !what) return;
     if (what.kind === 'image') {
       const b = await api.getBlob(what.blob);
-      if (what.part === 'colours' || !b) { if (!what.colours) return api.toast('That image has no colours to use'); change(it, 'Used colours from an image', r => { r.custom = { ...what.colours }; }); return; }
-      await api.addPhoto(it.design, b, what.title || ''); drawDesign(it); select(sel); return api.toast('Photo added to the cover');
+      if (what.part === 'colours' || !b) { if (!what.colours) return api.toast('That image has no colours to use'); change(it, 'Used colours from an image', r => { r.custom = { ...what.colours }; }); return api.toast('Took the colours'); }
+      await api.addPhoto(it.design, b, what.title || ''); drawDesign(it); select(sel); return api.toast('Photo added');
     }
     if (what.from === it.design) return;
     const src = api.design(what.from)?.r; if (!src) return;
-    const name = { font: 'font', colours: 'colours', icon: 'icon', look: 'look', style: 'style' }[what.part];
-    change(it, 'Took the ' + name + ' from ' + api.design(what.from).title, r => api.copyPart(src, r, what.part));
+    const name = { font: 'font', colours: 'colours', icon: 'icon', look: 'colours and look', style: 'style', photo: 'photo' }[what.part];
+    change(it, 'Took the ' + name + ' from ' + api.design(what.from).title, r => api.copyPart(src, r, what.part, what.ref || ''));
     api.toast('Took the ' + name);
   }
 
@@ -356,18 +396,29 @@ export function makeBoard(api) {
     }
     if (nt && document.activeElement === nt) return;   // typing inside a note
     if (im && e.target.closest('.sw')) { e.preventDefault(); const it = item(im.dataset.id); return startCarry(e, { ...it, part: 'colours', label: im.querySelector('.sw').outerHTML + 'Colours' }); }
-    const target = gt ? gt.parentElement : f ? f.closest('.bd-grp') : im || nt;
+    // on a cover: a click selects it (and edits words), a drag carries the part under the pointer
+    if (f && !gt) { drag = { cover: true, f, part: partOf(f, e.clientX, e.clientY), x: e.clientX, y: e.clientY }; board.setPointerCapture(e.pointerId); return; }
+    const target = gt ? gt.parentElement : im || nt;
     if (target) {
-      if (f) { if (sel !== f) select(f); } else if (!nt) select(null);
-      drag = { el: target, x: e.clientX, y: e.clientY, l: parseFloat(target.style.left), t: parseFloat(target.style.top), moved: false, f, im };
+      if (!nt) select(null);
+      drag = { el: target, x: e.clientX, y: e.clientY, l: parseFloat(target.style.left), t: parseFloat(target.style.top), moved: false, im };
       board.setPointerCapture(e.pointerId); return;
     }
     select(null); document.activeElement?.blur?.(); startPan(e);
   });
   function startPan(e) { drag = { pan: true, x: e.clientX, y: e.clientY, px, py }; board.classList.add('grabbing'); board.setPointerCapture(e.pointerId); }
+  let hovT = 0;
   board.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag) {   // light up the part under the pointer, at most once a frame
+      if (hovT || carry || editBox) return;
+      hovT = requestAnimationFrame(() => { hovT = 0; const f = frameAt(e.clientX, e.clientY); if (!f) { hover.hidden = true; return; } const p = partOf(f, e.clientX, e.clientY); if (p) showPart(hover, f, p, partName(p)); });
+      return;
+    }
     if (drag.pan) { px = drag.px + e.clientX - drag.x; py = drag.py + e.clientY - drag.y; apply(); return; }
+    if (drag.cover) {
+      if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 5) return;
+      const c = carryOf(drag.f, drag.part); drag = null; startCarry(e, c); return;
+    }
     const dx = (e.clientX - drag.x) / z, dy = (e.clientY - drag.y) / z;
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4 / z) return;
     drag.moved = true; drag.el.classList.add('moving');
@@ -376,17 +427,21 @@ export function makeBoard(api) {
     if (drag.im) { drag.el.style.pointerEvents = 'none'; const t = frameAt(e.clientX, e.clientY); drag.el.style.pointerEvents = ''; $$('.fr.drop').forEach(x => x !== t && x.classList.remove('drop')); t?.classList.add('drop'); drag.over = t; }
     overlay();
   });
+  board.addEventListener('pointerleave', () => hover.hidden = true);
   board.addEventListener('pointerup', () => {
     if (!drag) return; board.classList.remove('grabbing');
     const d = drag; drag = null;
     if (d.pan) return;
+    if (d.cover) {
+      if (sel !== d.f) select(d.f, true);
+      if (d.part?.type === 'text') editText(d.f, d.part);
+      return;
+    }
     d.el.classList.remove('moving');
     const it = item(d.el.dataset.id);
     if (d.moved && it) { it.x = parseFloat(d.el.style.left); it.y = parseFloat(d.el.style.top); save(); miniBuild(); }
     if (d.im && d.over) { d.over.classList.remove('drop'); applyPart(it, designOf(d.over)); it.x = d.l; it.y = d.t; drawItem(it); save(); }
-    else if (!d.moved && d.f) focusOn(d.f);   // a plain click on a cover takes you to it
   });
-  board.addEventListener('dblclick', e => { const f = e.target.closest('.fr'); if (f) editText(designOf(f)); });
   function stamp(f, k, wx, wy) {
     const it = designOf(f), d = api.design(it.design), g = nodeOf(it.id);
     const s = el(`<div class="bd-stamp ${k}" style="left:${wx - parseFloat(g.style.left) - parseFloat(f.style.left)}px;top:${wy - parseFloat(g.style.top) - parseFloat(f.style.top)}px">${k === 'love' ? '♥' : '✕'}</div>`);
@@ -460,7 +515,7 @@ export function makeBoard(api) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (k === 'enter' && sel) return editText(designOf(sel));
+    if (k === 'enter' && sel) { const b = api.partBox(designOf(sel).design, sel.dataset.s, 'text'); if (b) editText(sel, { id: 'text', type: 'text', box: b }); return; }
     if (k === 'v') setTool('select'); if (k === 'h') setTool('hand'); if (k === 't') setTool('text'); if (k === 'n') setTool('note'); if (k === 'e') setTool('stamp');
   });
   addEventListener('keyup', e => { if (e.key === ' ') { space = false; board.classList.toggle('hand', tool === 'hand'); } });
@@ -488,6 +543,7 @@ export function makeBoard(api) {
 
   $('[data-home]').onclick = () => api.home();
   $('[data-new]').onclick = () => api.home();
+  $('[data-blank]').onclick = () => { const id = api.blank(), bid = data.place(id); setTimeout(() => { const f = nodeOf(bid)?.querySelector('.fr'); if (f) select(f); }, 700); api.toast('Drag a title, photo, icon or background from any cover onto it'); };
   document.addEventListener('pointerdown', e => { if (!box.hidden && !e.target.closest('.bd-pop, .bd-bar')) closePop(); });
   addEventListener('resize', () => !box.hidden && apply());
 
@@ -509,7 +565,7 @@ export function makeBoard(api) {
     show() {
       box.hidden = false; document.body.classList.add('at-board');
       sync(); S.items.forEach(drawItem); miniBuild();
-      world.style.setProperty('--iz', (1 / z).toFixed(3)); apply();
+      world.style.setProperty('--iz', Math.min(1 / z, 2.4).toFixed(3)); world.classList.toggle('far', z < .4); apply();
       if (!S.view) setTimeout(fitAll, 60);
     },
     hide() { box.hidden = true; document.body.classList.remove('at-board'); select(null); },

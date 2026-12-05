@@ -1729,11 +1729,18 @@ async function updateDesign(id, fn, label = 'Changed on the board') {
   const l2 = designs(), d2 = l2.find(x => x.id === id); if (d2) { d2.thumb = c.toDataURL('image/jpeg', .8); store('slate:designs', l2); }
 }
 const LOOK_KEYS = ['theme', 'custom', 'bg', 'art', 'finish', 'texture', 'gl', 'decor', 'layout'];
-function copyPart(src, r, part) {
+// ref names the exact part when it matters: 'item:2' for a text box's font, 'photo:<id>' for a photo
+function copyPart(src, r, part, ref = '') {
+  if (part === 'font' && ref.startsWith('item:')) { const t = src.items[+ref.slice(5)]; if (t) Object.assign(r.text, { on: true, font: t.font, w: t.w, upper: t.upper }); return r; }
+  if (part === 'photo') {
+    const q = src.photos.find(p => 'photo:' + p.id === ref) || src.photos[0]; if (!q) return r;
+    if (r.photos[0]) Object.assign(r.photos[0], { id: q.id, aspect: q.aspect, treat: q.treat, amount: q.amount, bw: q.bw, credit: q.credit, on: true }); else r.photos.push(clone(q));
+    return r;
+  }
   if (part === 'font' || part === 'style') Object.assign(r.text, { on: true, font: src.text.font, w: src.text.w, kfont: src.text.kfont, upper: src.text.upper, tracking: src.text.tracking });
   if (part === 'colours') { r.theme = src.theme; r.custom = clone(src.custom); }
   if (part === 'icon' || part === 'style') r.symbol = { ...r.symbol, icon: src.symbol.icon, on: src.symbol.on, stroke: src.symbol.stroke, glow: src.symbol.glow };
-  if (part === 'look' || part === 'style') { for (const k of LOOK_KEYS) r[k] = clone(src[k]); r.look = clone(src.look); r.photos.forEach((p, i) => { const q = src.photos[i] || src.photos[0]; if (q) Object.assign(p, { treat: q.treat, amount: q.amount, contrast: q.contrast, bw: q.bw, fade: q.fade }); }); }
+  if (part === 'look' || part === 'style') { for (const k of LOOK_KEYS) if (src[k] !== undefined) r[k] = clone(src[k]); if (src.look) r.look = clone(src.look); else delete r.look; r.photos.forEach((p, i) => { const q = src.photos[i] || src.photos[0]; if (q) Object.assign(p, { treat: q.treat, amount: q.amount, contrast: q.contrast, bw: q.bw, fade: q.fade }); }); }
   return r;
 }
 function newDesign({ title = 'Untitled', sizes = [DEFAULT_SIZE], look, recipe, from } = {}) {
@@ -1752,7 +1759,27 @@ async function addBoardPhoto(id, blob, credit = '') {
     // the first photo is swapped, keeping where it sits and how it is treated
     await updateDesign(id, r => { if (r.photos[0]) Object.assign(r.photos[0], { id: pid, aspect: bmp.height / bmp.width, credit, on: true }); else r.photos.push(photoEntry(pid, bmp, 0, credit)); return r; }, 'Added a photo from the board');
 }
-const bd = makeBoard({ el, esc, toast, USES, sizeOf, PAIRS, THEMES, ICONS, looks: LOOKS, loadFont, moodFrom, searchPhotos,
+// which part of a design is at a point of one of its sizes (fx, fy are 0 to 1), with its box in the same units
+function partAt(id, sizeId, fx, fy) {
+  const d = designById(id); if (!d) return null;
+  return withSize(sizeOf(sizeId, d.r.customSize), () => {
+    const E = effective(d.r, sizeId), x = fx * W, y = fy * H;
+    const ids = [...E.items.map((_, i) => 'item:' + i).reverse(), 'text', 'symbol', ...E.photos.map(p => 'photo:' + p.id).reverse()];
+    for (const pid of ids) {
+      const o = pid.startsWith('item:') ? E.items[+pid.slice(5)] : pid.startsWith('photo:') ? E.photos.find(p => 'photo:' + p.id === pid) : null, b = boxOf(pid, E);
+      if (b && hitTurned(b, o?.rotate || 0, x, y)) return { id: pid, type: o?.type || (pid.startsWith('photo:') ? 'photo' : pid), box: { x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H }, rotate: o?.rotate || 0 };
+    }
+    return { id: 'background', type: 'background', box: { x: 0, y: 0, w: 1, h: 1 }, rotate: 0 };
+  });
+}
+function partBox(id, sizeId, pid) {
+  const d = designById(id); if (!d) return null;
+  return withSize(sizeOf(sizeId, d.r.customSize), () => { const b = boxOf(pid, effective(d.r, sizeId)); return b && { x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H }; });
+}
+const textOf = (r, pid) => pid.startsWith('item:') ? r.items[+pid.slice(5)]?.text || '' : r.text.source === 'title' || !r.text.custom ? r.title : r.text.custom;
+const bd = makeBoard({ partAt, partBox, textOf, NEW,
+  setText: (id, pid, t) => updateDesign(id, r => { if (pid.startsWith('item:')) { const it = r.items[+pid.slice(5)]; if (it) it.text = t; } else if (r.text.source === 'title' || !r.text.custom) { r.title = t; r.text.on = true; } else r.text.custom = t; }, 'Changed the text'),
+  blank: () => newDesign({ title: 'Untitled', sizes: ['blog-header'], recipe: { art: { on: false }, symbol: { on: false }, text: { on: true, font: 'Inter', w: 700, size: .5 }, bg: { type: 'solid' }, finish: { grain: 0 } } }), el, esc, toast, USES, sizeOf, PAIRS, THEMES, ICONS, looks: LOOKS, loadFont, moodFrom, searchPhotos,
   designs: () => designs().map(d => d.id === curId ? { ...d, r: R } : { ...d, r: normalize(d.r) }),
   design: designById,
   draw: drawDesign,
