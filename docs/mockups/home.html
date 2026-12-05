@@ -22,7 +22,8 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .rail .it.on{color:var(--tx);background:rgba(255,255,255,.08)}
 .rail .grow{flex:1}
 /* page */
-main{padding:0 24px 64px 48px;width:100%}
+main{padding:0 24px;width:100%}
+#vHome{min-height:calc(100vh - 64px);display:flex;flex-direction:column;justify-content:center;padding-bottom:64px}
 #vDesigns{max-width:1440px;margin:0 auto;padding-right:24px}
 .top{height:64px;display:flex;align-items:center;gap:12px}
 .top .sp{flex:1}
@@ -42,7 +43,7 @@ main{padding:0 24px 64px 48px;width:100%}
 .avm hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
 .top{transition:none}
 /* hero */
-.hero{padding:112px 0 40px;display:grid;justify-items:center;gap:32px}
+.hero{padding:0 0 40px;display:grid;justify-items:center;gap:32px}
 .hero h1{margin:0;font-size:44px;font-weight:550;letter-spacing:-.025em;line-height:1.1;text-align:center}
 .ask{width:min(720px,100%);background:var(--pn);border:1px solid var(--ln2);border-radius:16px;padding:16px 16px 12px}
 .ask textarea{width:100%;border:0;background:none;outline:0;resize:none;font-size:16px;min-height:52px}
