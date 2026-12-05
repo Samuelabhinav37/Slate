@@ -10,6 +10,7 @@ import { PAIRS, fontList, loadFont, isReady, categoryOf } from './fonts.js';
 import { record as learnTags, rank, moreLike, liked, value } from './taste.js';
 import { LOOKS, FIELD_NOTES, strengthBase, setStrength } from './looks.js';
 import { openStart, photoTags } from './start.js';
+import { makeHome } from './home.js';
 import { NEW, itemBox, colourOf } from './items.js';
 import { hitTurned, snapMove, alignShift } from './edit.js';
 
@@ -36,7 +37,7 @@ const normalize = r => { const n = deepMerge(defaultRecipe(r.title || 'Untitled'
 /* ---------- state ---------- */
 const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
 const assets = {};                         // photo id -> ImageBitmap (not saved)
-let R, sel = 'none', many = [], panel = 'foryou', editSub = null, size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = 1, shift = 0;
+let R, sel = 'none', many = [], panel = 'foryou', editSub = null, size = DEFAULT_SIZE, sizeKey = '', view = 0, preview = null, nextId = Date.now(), shift = 0;   // photo ids stay unique across designs (one shared photo store)
 let suggestions = [], aiLooks = [], aiNote = '';
 const past = [], future = [];
 const moods = new Set(load('slate:moods', ['Dark']));
@@ -47,7 +48,8 @@ await Promise.all(Object.entries(FONTS).map(([n, f]) => new FontFace(n, `url(fon
 function start() {
   const fromLink = location.hash.startsWith('#r=') && (() => { try { return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))); } catch { return null; } })();
   R = normalize(fromLink || load('slate:current', null) || { title: 'Two-Key Lock (Public-Key Cryptography)', cat: 'Cryptography', symbol: { icon: 'key' } });
-  if (fromLink) { R.photos = []; history.replaceState(null, '', location.pathname); }
+  if (fromLink) { R.photos = []; history.replaceState(null, '', location.pathname); curId = null; }
+  return !!fromLink;
 }
 
 /* ---------- history ---------- */
@@ -72,7 +74,7 @@ function refresh(full) {
     for (const f of [...refs.drawer, ...refs.ctx, ...refs.pop]) f();
     $('undo').disabled = !past.length; $('redo').disabled = !future.length;
     if (document.activeElement !== $('title')) $('title').value = R.title;
-    clearTimeout(saveT); saveT = setTimeout(() => store('slate:current', R), 300);
+    clearTimeout(saveT); saveT = setTimeout(() => { store('slate:current', R); saveDesign(); }, 600);
   });
 }
 // the size being edited; every chosen size draws from the same recipe
@@ -1411,7 +1413,8 @@ $('histBtn').onclick = e => showHistory(e.currentTarget);
 $('slateBtn').onclick = e => {
   const b = e.currentTarget; if (!$('slateMenu').hidden) return closeMenus();
   menu('slateMenu', b, [
-    { label: 'New cover', small: 'N', fn: () => newCover() },
+    { label: 'Home', fn: () => goHome() },
+    { label: 'New cover', fn: () => goHome() },
     { label: 'Open project', fn: openProject },
     { label: 'Save project', small: 'with photos', fn: saveProject },
     '-',
@@ -1572,7 +1575,7 @@ document.addEventListener('paste', e => {
 
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input, textarea, select')) return;
+  if (home.open || e.target.closest('input, textarea, select')) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
@@ -1636,9 +1639,9 @@ window.slate = {
 
 /* ---------- Start: topic or pasted lines -> Field Notes looks -> photos in those looks -> editor ---------- */
 let tempId = 90000;
-function newCover(initial) {
+function newCover(initial, { sizeId = DEFAULT_SIZE, custom = null, photo = null } = {}) {
   let order = null;
-  openStart({ el, esc, toast, learn, initial, searchPhotos, looks: FIELD_NOTES, lookTags, photoTags,
+  openStart({ el, esc, toast, learn, initial, own: photo, searchPhotos, looks: FIELD_NOTES, lookTags, photoTags,
     card: (r, label, small, o) => card(r, label, small, o),
     rankLooks: l => order ||= rank(taste, l, lookTags),
     rankPhotos: list => rank(taste, list, p => p.tags),
@@ -1651,22 +1654,60 @@ function newCover(initial) {
       return lookRecipe(L, from);
     },
     async onOpen(L, p, title, topic) {
-      const from = { ...clone(R), title, cat: topic.replace(/^\w/, c => c.toUpperCase()), photos: [], items: [] };
+      const from = normalize({ title, cat: topic.replace(/^\w/, c => c.toUpperCase()) });
+      Object.assign(from, { sizes: [sizeId], master: sizeId, customSize: custom });
       if (p) {
         toast('Opening the full photo…');
-        try { const blob = await loadPhoto(p), bmp = await createImageBitmap(blob), id = nextId++;
+        try { const blob = p.blob || await loadPhoto(p), bmp = await createImageBitmap(blob), id = nextId++;
           assets[id] = bmp; putPhoto(id, blob); from.photos = [{ ...photoEntry(id, bmp, 0, p.credit), tags: p.tags }]; }
         catch { toast('That photo would not load, so the look opens without it'); }
       }
-      commit('New cover: ' + L.name.toLowerCase()); beforeLook = clone(R); R = lookRecipe(L, from); sel = 'none'; fixSel(); refresh(true);
+      saveDesign(); curId = newDesignId(); past.length = future.length = 0; beforeLook = null;
+      R = lookRecipe(L, from); size = sizeId; sel = 'none'; many = []; fixSel(); home.hide(); refresh(true);
       learn('pick', tagsOf(R));
     },
   });
 }
-$('newBtn').onclick = () => newCover();
+$('newBtn').onclick = () => goHome();
+document.querySelector('.rail .logo').onclick = () => goHome('designs');
 
-start();
-restorePhotos();
+/* ---------- designs: every cover kept in this browser, listed on Home ---------- */
+// shortcut: all designs live in one localStorage key with small JPEG thumbs; fine for dozens, move to IndexedDB if quota errors appear
+let curId = load('slate:curId', null), savedJson = '';
+const designs = () => load('slate:designs', []);
+const newDesignId = () => 'd' + Date.now().toString(36);
+function thumbOf() {
+  const k = 360 / Math.max(cv.width, cv.height), c = document.createElement('canvas');
+  c.width = Math.round(cv.width * k); c.height = Math.round(cv.height * k);
+  c.getContext('2d').drawImage(cv, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .8);
+}
+function saveDesign() {
+  const j = JSON.stringify(R); if (j === savedJson) return; savedJson = j;
+  curId ||= newDesignId(); store('slate:curId', curId);
+  const l = designs(), old = l.find(d => d.id === curId), s = activeSize();
+  const d = { id: curId, title: R.title, size: s.id, custom: R.customSize, t: old && JSON.stringify(old.r) === j ? old.t : Date.now(), thumb: preview ? old?.thumb : thumbOf(), r: R };
+  store('slate:designs', [...l.filter(x => x.id !== curId), d]);
+  if (home.open) home.list();
+}
+async function openDesign(id) {
+  const d = designs().find(x => x.id === id); if (!d) return;
+  saveDesign();
+  curId = id; store('slate:curId', id); R = normalize(clone(d.r)); savedJson = JSON.stringify(R);
+  past.length = future.length = 0; beforeLook = null; size = d.size; sel = 'none'; many = [];
+  home.hide(); refresh(true); restorePhotos();
+}
+function goHome(v = 'home') { clearTimeout(saveT); store('slate:current', R); saveDesign(); home.show(v); }
+const home = makeHome({ el, esc, USES, sizeOf, designs,
+  start: ({ text, sizeId, custom, photo }) => newCover(text, { sizeId, custom, photo }),
+  open: openDesign,
+  duplicate(id) { const l = designs(), d = l.find(x => x.id === id); if (d) store('slate:designs', [...l, { ...clone(d), id: newDesignId(), title: d.title + ' copy', r: { ...clone(d.r), title: d.title + ' copy' }, t: Date.now() }]); },
+  rename(id, t) { const l = designs(), d = l.find(x => x.id === id); if (!d) return; d.title = d.r.title = t; store('slate:designs', l); if (id === curId) { R.title = t; savedJson = JSON.stringify(R); store('slate:current', R); } },
+  remove(id) { store('slate:designs', designs().filter(x => x.id !== id)); if (id === curId) { curId = null; store('slate:curId', null); savedJson = JSON.stringify(R); } toast('Design deleted'); },
+  settings() { home.hide(); setPanel('settings'); },
+});
+
+const shared = start();
+if (!shared) home.show();
 refresh(true);
-if (location.hash === '#new' || !localStorage.getItem('slate:current')) newCover();
+await restorePhotos();   // before the first save, so the Home thumbnail has its photos
 import('./bridge.js').catch(() => {});

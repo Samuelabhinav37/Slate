@@ -97,7 +97,11 @@ export function openStart(api) {
     const my = ++gen, lines = text.split('\n').map(s => s.trim()).filter(Boolean);
     title = lines[0].length <= 70 ? lines[0].replace(/^#+\s*/, '') : '';
     topic = lines.length === 1 && text.split(/\s+/).length <= 4 ? text : keywords(text);
-    photos = []; sel = null; strip(); grid();   // the looks show straight away, the photos arrive into them
+    // your own photo (from Home) comes first and shows straight away
+    let own = [];
+    if (api.own) try { const bmp = await createImageBitmap(api.own.blob); own = [{ ...api.own, bmp, tags: api.photoTags(bmp, '') }]; } catch { toast('Could not read your photo'); }
+    if (my !== gen) return;
+    photos = own; sel = own[0] || null; strip(); grid();   // the looks show straight away, the photos arrive into them
     $('.st-status').textContent = `Searching open-licence photos for “${topic}”…`;
     let found = [];
     try {
@@ -108,11 +112,11 @@ export function openStart(api) {
         const seen = new Set(found.map(f => f.url));
         found.push(...(await searchPhotos(w)).filter(f => !seen.has(f.url)));
       }
-    } catch (e) { console.warn('photo search', e); if (my === gen) $('.st-status').textContent = 'Photo search failed. The looks still work with your own photo'; return; }
+    } catch (e) { console.warn('photo search', e); if (my === gen) $('.st-status').textContent = own.length ? 'Photo search failed, so only your photo is here' : 'Photo search failed. The looks still work with your own photo'; return; }
     if (my !== gen) return;
     const ready = (await Promise.all(found.slice(0, 16).map(async it => { try { const bmp = await thumbBitmap(it); return { ...it, bmp, tags: api.photoTags(bmp, it.title) }; } catch { return null; } }))).filter(Boolean);
     if (my !== gen) return;
-    photos = rankPhotos(ready); sel = photos[0] || null;
+    photos = [...own, ...rankPhotos(ready)]; sel = photos[0] || null;
     $('.st-status').textContent = photos.length ? `${photos.length} photos for “${topic}”. Pick one, pick a look, and it opens in the editor` : 'No open-licence photos for that. Try another word';
     strip(); grid();
   }
