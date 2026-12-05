@@ -48,7 +48,7 @@ await Promise.all(Object.entries(FONTS).map(([n, f]) => new FontFace(n, `url(fon
 
 function start() {
   const fromLink = location.hash.startsWith('#r=') && (() => { try { return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))); } catch { return null; } })();
-  R = normalize(fromLink || load('slate:current', null) || { title: 'Two-Key Lock (Public-Key Cryptography)', cat: 'Cryptography', symbol: { icon: 'key' } });
+  R = normalize(fromLink || load('slate:current', null) || { title: 'Two-Key Lock (Public-Key Cryptography)', cat: 'Cryptography', symbol: { icon: 'key', on: true } });
   if (fromLink) { R.photos = []; history.replaceState(null, '', location.pathname); curId = null; }
   return !!fromLink;
 }
@@ -87,7 +87,8 @@ function applySize() {
   $('board').style.setProperty('--ar', s.w / s.h); $('size').textContent = `${s.name}, ${s.w} × ${s.h}`;
 }
 /* ---------- linked sizes: master design -> shape rules -> per-size nudges ---------- */
-const masterOf = r => r.sizes.includes(r.master) ? r.master : r.sizes[0];
+// a preview keeps the main size of the formats it will grow into, so its one picture already follows that format's job
+const masterOf = r => (r.formats || r.sizes).includes(r.master) ? r.master : r.sizes[0];
 const shapeOf = s => { const a = s.w / s.h; return a < .9 ? 'tall' : a < 1.3 ? 'square' : a > 2.3 ? 'xwide' : 'wide'; };
 const TURN = { right: 'bottom', left: 'top', center: 'center', top: 'top', bottom: 'bottom' };
 function effective(r, id = size) {
@@ -1761,7 +1762,7 @@ export function shortTitle(t, n = 5) {
   return lean.length <= n ? lean.join(' ').replace(/[,;.:-]+$/, '') : t.trim();
 }
 const JOBS = {
-  'video-yt': (t, r) => ({ title: shortTitle(t, 5), text: { size: Math.min(1, r.text.size * 1.3) }, finish: { contrast: .22, sat: .12 } }),
+  'video-yt': (t, r) => ({ title: shortTitle(t, 5), text: { size: Math.min(1, r.text.size * 1.6), width: Math.max(r.text.width, .72) }, finish: { contrast: .22, sat: .12 } }),
   'video-slide': () => ({ finish: { contrast: -.08, sat: -.06 } }),
 };
 function storeDesign(r) {
@@ -1775,7 +1776,9 @@ async function photoFor(p) {
   assets[pid] = bmp; await putPhoto(pid, blob); return photoEntry(pid, bmp, 0, p.credit || blob.credit || '');
 }
 // photos: [{ blob, credit }] from the user, or found for the topic; skip: look ids the set already has
-async function makeSet({ title, topic = title, sizes = ['video-yt', 'social-ig', 'social-story', 'video-slide'], photos = [], count = 3, skip = [], set = 'set' + Date.now().toString(36) }) {
+// preview: each style is drawn in the first format only, on the same photo, so the styles compare fairly and fast;
+// picking one (useDesign) then makes its other formats
+async function makeSet({ title, topic = title, sizes = ['video-yt', 'social-ig', 'social-story', 'video-slide'], photos = [], count = 3, skip = [], set = 'set' + Date.now().toString(36), preview = false }) {
   // the best-liked look first, then each next one as unlike the ones picked as the top ten allow
   const pool = rank(taste, LOOKS.filter(L => L.r.text?.on !== false), lookTags).filter(L => !skip.includes(L.id)).slice(0, 12), looks = pool.splice(0, 1);
   while (looks.length < count && pool.length) {
@@ -1790,16 +1793,19 @@ async function makeSet({ title, topic = title, sizes = ['video-yt', 'social-ig',
     pics = pics.slice(0, count * 2);
   } catch { pics = []; }
   const wide = id => sizeOf(id).w / sizeOf(id).h >= 1.3, master = sizes.find(id => id !== 'video-yt' && wide(id)) || sizes[0], ids = [];
+  let first = 0;   // the first photo that loads; in a preview every style uses it
   for (const [i, L] of looks.entries()) {
     const from = normalize({ title, cat: topic.replace(/^\w/, c => c.toUpperCase()) });
     Object.assign(from, { sizes, master });
     for (let k = 0; k < pics.length; k++) {   // a photo that will not load is passed over
-      try { from.photos = [await photoFor(pics[(i + k) % pics.length])]; break; } catch { /* next one */ }
+      const at = preview ? first + k : (i + k) % pics.length; if (at >= pics.length) break;
+      try { from.photos = [await photoFor(pics[at])]; if (preview) first = at; break; } catch { /* next one */ }
     }
     const r = lookRecipe(L, from);
     r.nudge = {}; for (const id of sizes) if (id !== master && JOBS[id]) r.nudge[id] = JOBS[id](title, r);
     if (JOBS[master]) deepMerge(r, JOBS[master](title, r));
     r.set = set;
+    if (preview && sizes.length > 1) { r.formats = sizes; r.sizes = [sizes[0]]; }
     ids.push(storeDesign(r));
   }
   return { set, ids, looks: looks.map(L => L.id) };

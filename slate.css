@@ -672,3 +672,8 @@ body.at-board .toast{z-index:60;top:22px;bottom:auto}
 .bd-make .mk-got{color:var(--faint);font-size:13px}
 .bd-make .mk-row{display:flex;justify-content:flex-end;gap:8px}
 .bd-make .pri:disabled{opacity:.6}
+/* a preview: one picture to compare, its buttons under it */
+.bd-grp.set.draft>.gt{right:0}
+.bd-grp.draft .ga{top:auto;bottom:calc(-52px * var(--iz,1));left:0;right:auto;transform-origin:left top}
+.bd-grp .ga .pri{background:#f2f2f3;color:#0b0b0c;border-color:transparent}
+.bd-grp .ga .pri:hover{color:#0b0b0c;background:#fff}

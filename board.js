@@ -31,8 +31,8 @@ export function makeBoard(api) {
       <span class="sep"></span><form class="bd-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input placeholder="Find photos to add" aria-label="Find photos to add to the board"></form>
     </div>
     <div class="bd-help"><button aria-label="Close">×</button><b>Your board</b>
-      <div><span class="k">Make</span>Say what your video or post is about. You get 3 styles in every format</div>
-      <div><span class="k">♥</span>Keep the style you like</div><div><span class="k">Kai</span>Ask for changes, like warmer or a bigger title</div>
+      <div><span class="k">Make</span>Say what your video or post is about. You get 3 styles to pick from</div>
+      <div><span class="k">Use this</span>Makes every format of the style you pick</div><div><span class="k">Kai</span>Ask for changes, like warmer or a bigger title</div>
       <div><span class="k">Download</span>Every format of a style in one ZIP</div><div><span class="k">Click</span>Words on a cover to change them</div></div>
     <form class="bd-make" hidden><h3>Make covers</h3>
       <textarea rows="2" placeholder="What is your video or post about?" aria-label="What it is about"></textarea>
@@ -517,12 +517,16 @@ export function makeBoard(api) {
     let a = n.querySelector('.ga');
     n.classList.toggle('set', !!d.r.set);
     if (!d.r.set) { a?.remove(); return; }
+    const draft = !!d.r.formats;
+    if (a && a.dataset.draft !== String(draft)) { a.remove(); a = null; }
     if (!a) {
-      a = el(`<div class="ga"><button data-a="keep" aria-label="Keep this style">♥</button><button data-a="zip">Download</button><button data-a="more">3 more</button></div>`); n.append(a);
+      a = el(draft ? `<div class="ga" data-draft="true"><button data-a="use" class="pri">Use this</button><button data-a="more">3 more</button></div>`
+        : `<div class="ga" data-draft="false"><button data-a="keep" aria-label="Keep this style">♥</button><button data-a="zip">Download</button><button data-a="more">3 more</button></div>`); n.append(a);
       a.onpointerdown = e => e.stopPropagation();
       a.onclick = e => { const b = e.target.closest('button'); if (b) rowDo(b.dataset.a, it); };
     }
-    a.querySelector('[data-a="keep"]').classList.toggle('on', !!d.r.kept);
+    n.classList.toggle('draft', draft);
+    a.querySelector('[data-a="keep"]')?.classList.toggle('on', !!d.r.kept);
     n.classList.toggle('kept', !!d.r.kept);
   }
   async function rowDo(a, it) {
@@ -530,22 +534,33 @@ export function makeBoard(api) {
     if (a === 'keep') { const on = !d.r.kept; api.update(it.design, r => { r.kept = on; }, on ? 'Kept this style' : 'Unkept'); if (on) api.learn('heart', d.r); drawDesign(it); return; }
     if (a === 'zip') { api.toast('Making the ZIP'); return api.zipDesign(it.design); }
     if (a === 'more') return makeMore(d.r.set);
+    if (a === 'use') return useDraft(it);
+  }
+  // the picked style gets every format, on a row of its own under the set
+  async function useDraft(it) {
+    const d = api.design(it.design); if (!d?.r.formats) return;
+    const others = setRows(d.r.set).filter(i => i !== it), bottom = Math.max(...others.map(i => i.y + nodeOf(i.id).offsetHeight), it.y + nodeOf(it.id).offsetHeight);
+    const left = Math.min(...setRows(d.r.set).map(i => i.x));
+    await api.update(it.design, r => { r.sizes = r.formats; delete r.formats; r.kept = true; }, 'Used this style');
+    api.learn('heart', d.r);
+    Object.assign(it, { x: left, y: bottom + 220 }); drawDesign(it); save();
+    fly(bounds([nodeOf(it.id)]), 140, 1);
   }
   // photos the person gave stay with the set, so "3 more" uses them too
   let making = null;
   // one make at a time, so a double click on 3 more never makes two sets
   function make(o) { return making || (making = makeNow(o).finally(() => { making = null; })); }
-  async function makeNow({ title, sizes, blobs = [], count = 3, set, skip = [] }) {
+  async function makeNow({ title, sizes, blobs = [], count = 3, set, skip = [], preview = false }) {
     const photos = (await Promise.all(blobs.map(k => api.getBlob(k)))).filter(Boolean).map(blob => ({ blob }));
-    const res = await api.makeSet({ title, sizes, photos, count, skip, set });
-    S.sets[res.set] ||= { title, sizes, blobs, looks: [] };
+    const res = await api.makeSet({ title, sizes, photos, count, skip, set, preview });
+    S.sets[res.set] ||= { title, sizes, blobs, preview, looks: [] };
     S.sets[res.set].looks.push(...res.looks); S.last = res.set;
-    const rows = setRows(res.set), last = rows[rows.length - 1];
-    let [x, y] = last ? [last.x, last.y + nodeOf(last.id).offsetHeight + 220] : spot();
+    const rows = setRows(res.set), bottom = rows.length ? Math.max(...rows.map(i => i.y + nodeOf(i.id).offsetHeight)) : 0;
+    let [x, y] = rows.length ? [Math.min(...rows.map(i => i.x)), bottom + 220] : spot();
     const made = [];
-    for (const id of res.ids) {
+    for (const id of res.ids) {   // previews sit side by side to compare; full styles get a row each
       const it = add({ kind: 'design', design: id, x, y }); made.push(it);
-      y += nodeOf(it.id).offsetHeight + 220;
+      if (preview) x += nodeOf(it.id).offsetWidth + 160; else y += nodeOf(it.id).offsetHeight + 220;
     }
     mk.hidden = true; fly(bounds(made.map(m => nodeOf(m.id))), 140, 1);
     return made;
@@ -577,7 +592,7 @@ export function makeBoard(api) {
   mk.onsubmit = async e => {
     e.preventDefault(); const t = mk.querySelector('textarea'), title = t.value.trim(); if (!title) return t.focus();
     const go = mk.querySelector('.pri'); go.disabled = true; go.textContent = 'Making…';
-    try { await make({ title, sizes: mkSizes, blobs: mkBlobs }); mk.hidden = true; t.value = ''; mkBlobs = []; }
+    try { await make({ title, sizes: mkSizes, blobs: mkBlobs, preview: true }); mk.hidden = true; t.value = ''; mkBlobs = []; }
     catch (err) { console.warn('make', err); api.toast('Could not make those covers'); }
     go.disabled = false; go.textContent = 'Make 3 styles';
   };
@@ -642,8 +657,8 @@ export function makeBoard(api) {
       return { text: rows.length === 1 ? 'Done' : `Done on ${rows.length} styles`, kind: 'found', choices: HELP };
     }
     if (t.split(/\s+/).length >= 2 && !t.endsWith('?')) {
-      await make({ title: q.trim().replace(/^make (me )?(covers? )?(for|about)\s+/i, ''), sizes: mkSizes, blobs: [] });
-      return { text: 'Here are 3 styles. The YouTube ones use five words or fewer', kind: 'found', choices: HELP };
+      await make({ title: q.trim().replace(/^make (me )?(covers? )?(for|about)\s+/i, ''), sizes: mkSizes, blobs: [], preview: true });
+      return { text: 'Here are 3 styles. Pick one and I make every format', kind: 'found', choices: HELP };
     }
     return { text: has ? 'Try warmer, darker, bigger title, a photo of something, 3 more styles, or download' : 'Tell me what your video or post is about', kind: 'miss' };
   }

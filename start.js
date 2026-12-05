@@ -2,16 +2,18 @@
 // topic in each look. Picks, skips and hearts teach taste.js which looks and which kinds of photo you like.
 // The app passes in what it owns (rendering, recipes, photos, taste), so this file only lays out the screen.
 
-const STOP = new Set('a an and are as at be but by for from has have how i if in into is it its of on or our so that the their them then there these they this to was we what when where which who why will with you your yours not can do does just more most about after before over under than also very been being were would could should into out up down off only own same such too each few both all any some no nor yet one two new use used using like make made'.split(' '));
+const STOP = new Set('a an and are as at be but by for from has have how i if in into is it its of on or our so that the their them then there these they this to was we what when where which who why will with you your yours my me mine not can do does just more most about after before over under than also very been being were would could should into out up down off only own same such too each few both all any some no nor yet one two new use used using like make made'.split(' '));
 
 // the few words worth searching for: a short topic as it is, longer text by frequency (names and long words count more)
 export function keywords(text, n = 2) {
   const t = text.trim();
   if (t.split(/\s+/).length <= 4) return t;
-  // a one-line title names its subject last: "Ten days walking the Scottish coast" -> "walking Scottish coast"
+  // a one-line title names its subject last: "Ten days walking the Scottish coast" -> "Scottish coast"
   if (!t.includes('\n') && t.split(/\s+/).length <= 12) {
     const w = t.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(x => x && !STOP.has(x.toLowerCase()) && !/^(\d+\w*|one|two|three|four|five|six|seven|eight|nine|ten|days?|weeks?|months?|years?|hours?|minutes?)$/i.test(x));
-    if (w.length) return w.slice(-3).join(' ');
+    // "failed", "walking": verbs make a photo search miss, so nouns go first when there are any
+    const nouns = w.filter(x => !/..(ed|ing)$/i.test(x));
+    if (w.length) return (nouns.length ? nouns : w).slice(-3).join(' ');
   }
   // a first line on its own is the title: its words count, but its capitals say nothing
   const lines = t.split('\n'), title = lines.length > 1 ? lines[0] : '', body = lines.length > 1 ? lines.slice(1).join('\n') : t;

@@ -588,12 +588,13 @@ export function textLayout(c, T, text, kick = '') {
 }
 const relLum = h => { const [r, g, b] = rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
 // average luminance of what is already drawn under a box (device pixels, sampled)
-function lumUnder(ctx, x, y, w, h) {
+// the share of the area under the text that reads below 4.5 to 1 against ink: a busy photo can pass on average and still fail
+export function poorUnder(ctx, x, y, w, h, li) {
   try {
     const k = ctx.getTransform().a, d = ctx.getImageData(Math.max(0, x * k), Math.max(0, y * k), Math.max(1, w * k), Math.max(1, h * k)).data;
-    let s = 0, n = 0; const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
-    for (let i = 0; i < d.length; i += 4 * 7) { s += .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); n++; }
-    return n ? s / n : null;
+    let poor = 0, n = 0; const lin = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+    for (let i = 0; i < d.length; i += 4 * 7) { const bg = .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); if ((Math.max(bg, li) + .05) / (Math.min(bg, li) + .05) < 4.5) poor++; n++; }
+    return n ? poor / n : null;
   } catch { return null; }   // a tainted canvas cannot be read: skip the check
 }
 
@@ -680,8 +681,8 @@ export function render(ctx, R, assets, { scale = 1, thumb = false, fast = false 
     const L = textLayout(ctx, T, txt || ' ', kick), ink = t[T.color];
     // contrast check (WCAG 4.5 to 1): when the text would be hard to read, lay a soft scrim under it
     if (T.scrim !== 'off' && T.scrim !== 'bar') {
-      const pad = L.size * .7, bg = lumUnder(ctx, L.x, L.y - L.kh, L.w, L.h + L.kh), li = relLum(ink);
-      if (bg != null && (Math.max(bg, li) + .05) / (Math.min(bg, li) + .05) < 4.5) {
+      const pad = L.size * .7, li = relLum(ink), poor = poorUnder(ctx, L.x, L.y - L.kh, L.w, L.h + L.kh, li);
+      if (poor != null && poor > .2) {
         ctx.save(); ctx.filter = `blur(${pad * .7}px)`; ctx.fillStyle = li > .4 ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.62)';
         ctx.beginPath(); ctx.roundRect(L.x - pad * .6, L.y - L.kh - pad * .5, L.w + pad * 1.2, L.h + L.kh + pad, pad * .6); ctx.fill(); ctx.restore();
       }
@@ -750,7 +751,7 @@ export function defaultRecipe(title, cat) {
     bg: { on: true, type: 'linear', angle: .12, glow: .5 },
     art: { on: true, style: 'contours', side: 'right', density: .5, weight: .35, empty: .5, zoom: 1, rotate: 0, opacity: 1, blend: 'source-over', patternIcon: 'lock', panX: 0, panY: 0, barShape: 'pyramid', barLayout: 'linear', peaks: 2, minDepth: .2, gap: .2, relief: .6, inner: .3 },
     photos: [],
-    symbol: { on: true, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
+    symbol: { on: false, icon: 'key', size: .2, stroke: .4, color: 'acc', glow: .5, x: .8, y: .72 },
     text: { on: false, source: 'title', custom: '', font: 'Cormorant', w: 600, kicker: false, kfont: 'Inter', fit: true, scrim: 'auto', size: .45, tracking: 0, leading: .3, width: .55, upper: false, align: 'left', color: 'ink', x: .08, y: .5 },
     finish: { bright: 0, contrast: 0, highlights: 0, shadows: 0, warm: 0, sat: 0, fade: 0, grain: .35, vignette: 0, scan: 0, paper: 0, frame: 0, grunge: 0, fx: 'none', fxColor: 'theme', fxAmount: .3, fxMix: 1 },
   };
