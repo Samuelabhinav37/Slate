@@ -13,9 +13,9 @@ body{--ff:'Geist';background:var(--bg);color:var(--tx);font:13px/1.4 var(--ff),s
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .mono{font-family:UIMono,monospace;font-size:11.5px}
 /* rail */
-.rail{position:sticky;top:0;height:100vh;background:var(--rail);border-right:1px solid var(--ln);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:4px}
+.rail{position:sticky;top:0;height:100vh;background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:4px}
 .logo{margin-bottom:12px}.logo img{display:block;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
-.new{width:40px;height:40px;border-radius:12px;border:0;background:var(--hi);color:#0b0b0c;font-size:22px;line-height:1;margin-bottom:12px}
+.new{width:36px;height:36px;border-radius:50%;border:0;background:var(--hi);color:#0b0b0c;font-size:20px;line-height:1;margin-bottom:12px;transition:transform .15s}.new:hover{transform:scale(1.06)}
 .rail .it{width:60px;height:56px;border:0;background:none;border-radius:12px;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10.5px}
 .rail .it svg{width:20px;height:20px}
 .rail .it:hover{color:var(--dim);background:rgba(255,255,255,.03)}
@@ -27,14 +27,14 @@ main{padding:0 24px;width:100%}
 #vDesigns{max-width:1440px;margin:0 auto;padding-right:24px}
 .top{height:64px;display:flex;align-items:center;gap:12px}
 .top .sp{flex:1}
-.search{width:240px;height:32px;border:1px solid var(--ln);background:var(--pn);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;color:var(--faint);cursor:text}
-.search:hover{border-color:var(--ln2)}.search:focus-within{border-color:var(--ln3);width:320px}
+.search{width:240px;height:32px;border:0;background:var(--pn2);transition:width .2s,background .15s;border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;color:var(--faint);cursor:text}
+.search:hover{background:var(--pn3)}.search:focus-within{background:var(--pn3);width:320px}
 .search input{border:0;background:none;outline:0;flex:1;min-width:0}
 .search input::placeholder{color:var(--faint)}
-.search kbd{font:10.5px UIMono,monospace;color:var(--faint);border:1px solid var(--ln2);border-radius:5px;padding:2px 5px}
+.search kbd{font:10.5px UIMono,monospace;color:var(--faint);background:rgba(255,255,255,.06);border-radius:4px;padding:2px 5px}
 .me{position:relative}
-.av{width:32px;height:32px;border-radius:50%;border:1px solid var(--ln2);background:var(--pn2);display:grid;place-items:center;color:var(--dim);padding:0}
-.av:hover{color:var(--tx);border-color:var(--ln3)}
+.av{width:32px;height:32px;border-radius:50%;border:0;background:var(--pn2);display:grid;place-items:center;color:var(--dim);padding:0}
+.av:hover{color:var(--tx);background:var(--pn3)}
 .avm{position:absolute;right:0;top:40px;z-index:6;width:240px;background:var(--pn2);border:1px solid var(--ln2);border-radius:10px;padding:4px;box-shadow:0 12px 32px rgba(0,0,0,.5);display:none}
 .avm.on{display:block}
 .avm .who{padding:8px 10px;font-weight:500}.avm .who small{display:block;color:var(--faint);font-weight:400;font-size:12px;margin-top:2px}
@@ -45,14 +45,17 @@ main{padding:0 24px;width:100%}
 /* hero */
 .hero{padding:0 0 40px;display:grid;justify-items:center;gap:32px}
 .hero h1{margin:0;font-size:44px;font-weight:550;letter-spacing:-.025em;line-height:1.1;text-align:center}
-.ask{width:min(720px,100%);background:var(--pn);border:1px solid var(--ln2);border-radius:16px;padding:16px 16px 12px}
+.ask{width:min(720px,100%);background:#16161a;border-radius:20px;padding:18px 18px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 40px rgba(0,0,0,.35);transition:box-shadow .2s}
+.ask:focus-within{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 0 1px rgba(255,255,255,.14),0 12px 40px rgba(0,0,0,.35)}
 .ask textarea{width:100%;border:0;background:none;outline:0;resize:none;font-size:16px;min-height:52px}
 .ask textarea::placeholder{color:var(--faint)}
 .ask .row{display:flex;align-items:center;gap:8px}
 .ask .row .sp{flex:1}
-.q{height:32px;padding:0 12px;border:1px solid var(--ln2);background:none;border-radius:8px;color:var(--dim);display:flex;align-items:center;gap:6px}
-.q:hover{color:var(--tx);border-color:var(--ln3)}
+.q{height:32px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.q:hover{color:var(--tx);background:rgba(255,255,255,.06)}
+.q .chev{opacity:.6;margin-left:-2px}
 .pri{height:32px;padding:0 16px;border:0;background:var(--hi);color:#0b0b0c;border-radius:8px;font-weight:600}
+.go{width:36px;height:36px;border:0;border-radius:50%;background:var(--hi);color:#0b0b0c;display:grid;place-items:center;transition:transform .15s}.go:hover{transform:scale(1.06)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .chip{height:28px;padding:0 12px;border:1px solid var(--ln);background:none;border-radius:14px;color:var(--dim)}
 .chip:hover{color:var(--tx);border-color:var(--ln2)}
@@ -140,7 +143,7 @@ h2 a:hover{color:var(--tx)}
 .row4{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .lk .th{aspect-ratio:1200/630}
 .lk .name{font-weight:400;color:var(--dim)}
-.legend{position:fixed;right:16px;bottom:16px;width:280px;background:var(--pn2);border:1px solid var(--ln2);border-radius:10px;padding:10px 12px;color:var(--dim);font-size:12px;line-height:1.5}
+.legend{position:fixed;right:16px;bottom:16px;width:280px;background:var(--pn2);border:0;border-radius:10px;padding:10px 12px;color:var(--dim);font-size:12px;line-height:1.5}
 .legend b{display:block;color:var(--tx);margin-bottom:2px}
 /* size picker */
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:9}
@@ -181,9 +184,9 @@ h2 a:hover{color:var(--tx)}
       <textarea placeholder="A topic, a title, or paste a few lines from your post"></textarea>
       <div class="row">
         <button class="q"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/></svg>Add my photo</button>
-        <button class="q" id="sizeBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg>Share image</button>
+        <button class="q" id="sizeBtn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="1.5"/></svg>Share image<svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
         <div class="sp"></div>
-        <button class="pri">Start</button>
+        <button class="go" aria-label="Start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </div>
     </div>
     </div>
