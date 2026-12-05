@@ -6,7 +6,7 @@
 @font-face{font-family:UIMono;src:url(../../fonts/jetbrains-mono-latin.woff2)}
 *{box-sizing:border-box}
 :root{color-scheme:dark;--bg:#0c0c0e;--rail:#08080a;--pn:#121215;--pn2:#18181c;--pn3:#202026;--ln:rgba(255,255,255,.07);--ln2:rgba(255,255,255,.12);--ln3:rgba(255,255,255,.22);--tx:#f2f2f3;--dim:#9a9aa2;--faint:#76767f;--hi:#f4f4f5}
-html,body{margin:0;height:100%}
+html,body{margin:0}body{min-height:100vh}
 body{background:var(--bg);color:var(--tx);font:13px/1.4 UI,system-ui,sans-serif;display:grid;grid-template-columns:72px 1fr;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 .mono{font-family:UIMono,monospace;font-size:11.5px}
@@ -82,6 +82,16 @@ h2 a:hover{color:var(--tx)}
 .menu button:hover{background:rgba(255,255,255,.06)}
 .menu hr{border:0;border-top:1px solid var(--ln);margin:4px 0}
 .menu .del{color:#ff8a8a}
+/* your designs: every cover in its real shape inside a same-size tile */
+.tile{height:200px;border-radius:12px;background:var(--pn);border:1px solid var(--ln);display:grid;place-items:center;padding:16px}
+.tile .th{max-width:100%;max-height:100%;border-radius:4px;border:0;box-shadow:0 2px 12px rgba(0,0,0,.4)}
+.tile .t{font-size:13px}
+.card:hover .tile{border-color:var(--ln2);background:var(--pn2)}
+.tabs{display:flex;gap:4px;margin-left:24px}
+.tabs button{height:28px;padding:0 12px;border:0;background:none;border-radius:8px;color:var(--dim);font-size:13px;font-weight:400}
+.tabs button:hover{color:var(--tx)}.tabs button.on{background:rgba(255,255,255,.08);color:var(--tx)}
+.sort{margin-left:auto;height:28px;padding:0 10px;border:0;background:none;border-radius:8px;color:var(--dim);font-size:13px;font-weight:400;display:flex;align-items:center;gap:6px}
+.sort:hover{color:var(--tx);background:rgba(255,255,255,.04)}
 /* looks row */
 .row4{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
 .lk .th{aspect-ratio:1200/630}
@@ -136,8 +146,8 @@ h2 a:hover{color:var(--tx)}
   </div>
 
   <section>
-    <h2>Looks for you<a href="#">See all 30</a></h2>
-    <div class="row4" id="looks"></div>
+    <h2>Your designs<span class="tabs" role="tablist"><button class="on">All</button><button>Blog</button><button>Social</button><button>Video</button></span><button class="sort">Last edited<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button></h2>
+    <div class="grid" id="mine"></div>
   </section>
 </main>
 
@@ -146,7 +156,7 @@ h2 a:hover{color:var(--tx)}
   <div class="list" id="dlist"></div>
 </div></div>
 
-<div class="legend"><b>Home mockup</b>Topic box first, sizes drawn at their real shape, then looks picked from what you liked. Search top right (Ctrl K). Click the round icon for the account menu. Custom size opens the full list</div>
+<div class="legend"><b>Home mockup</b>Topic box first, sizes drawn at their real shape, then every cover you made, each in its real shape. Hover a cover for its menu. Search top right (Ctrl K). Click the round icon for the account menu. Custom size opens the full list</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -162,7 +172,13 @@ const F = ['grayscale(1) contrast(1.2)', 'sepia(.6) contrast(1.1)', 'grayscale(1
 $('#avBtn').onclick = e => { e.stopPropagation(); $('#avm').classList.toggle('on'); };
 document.addEventListener('click', () => $('#avm').classList.remove('on'));
 addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'k') { e.preventDefault(); $('.search input').focus(); } });
-const LK = ['Film streaks', 'Halftone', 'Woodcut', 'Drafting', 'Quiet mono', 'Typewriter'];
-$('#looks').innerHTML = LK.map((n, i) => `<div class="card lk"><div class="th"><img src="assets/castle.jpg" alt="" style="filter:${F[[0, 2, 1, 3, 5, 4][i]]}"><div class="t bar" style="font-size:12px"><span>Your title here</span></div></div><div class="name">${n}</div></div>`).join('');
+const D = [['Medieval Firewall and Moats Rules', 'Share image', 1200, 630, 'Edited 2 hours ago', 0], ['Password managers, a field guide', 'Blog header', 2400, 1000, 'Edited yesterday', 1], ['Zero trust in plain words', 'Instagram', 1080, 1350, 'Edited 3 days ago', 3], ['The castle and the network', 'Story', 1080, 1920, 'Edited last week', 2], ['Why moats worked', 'YouTube', 1280, 720, 'Edited last week', 5], ['Keys and gates', 'Square', 1080, 1080, 'Edited 2 weeks ago', 4]];
+$('#mine').innerHTML = D.map(([t, sz, w, h, e, f]) => `<div class="card" tabindex="0"><div class="tile"><div class="th" style="aspect-ratio:${w}/${h};${w / h >= 1.4 ? 'width:100%' : 'height:100%'}"><img src="assets/castle.jpg" alt="" style="filter:${F[f]}"><div class="t bar"><span>${t}</span></div></div></div>
+  <button class="more" aria-label="More">⋯</button>
+  <div class="menu"><button>Open</button><button>Duplicate</button><button>Rename</button><button>Make another size</button><button>Download</button><hr><button class="del">Delete</button></div>
+  <div class="name">${t}</div><div class="meta">${sz}</div><div class="meta">${e}</div></div>`).join('');
+document.querySelectorAll('.more').forEach(b => b.onclick = e => { e.stopPropagation(); document.querySelectorAll('.menu').forEach(m => m !== b.nextElementSibling && m.classList.remove('on')); b.nextElementSibling.classList.toggle('on'); });
+document.addEventListener('click', () => document.querySelectorAll('.menu').forEach(m => m.classList.remove('on')));
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)));
 </script>
 </body></html>
